@@ -4,7 +4,7 @@ import { HAZARDS, MODES, POWERS, RULES, SCORING } from './levels';
 import { themeFor } from './theme';
 import { mulberry32, lerp, clamp, rand, type Rng } from './util';
 import { createSleigh, drawSleigh, noseWorld, sleighBoxes, DROP_POINT, SLEIGH_SCALE } from './entities/sleigh';
-import { generateHouses, drawHouse, drawDecor, roofY, topInRange } from './entities/house';
+import { generateHouses, drawHouse, drawDecor, drawNaughtyMarks, roofY, topInRange } from './entities/house';
 import { createPresent, stepPresent, drawPresent, PRESENT_R } from './entities/present';
 import { spawnBurst, spawnRays, updateParticles, drawParticles, spawnText, updateTexts, drawTexts,
   createSnow, updateSnow, drawSnow, drawWindStreaks, drawSpeedLines } from './entities/effects';
@@ -49,6 +49,8 @@ const MIN_Y = 70, MAX_Y = GROUND_Y - 60;
 const PORTRAIT_MIN_Y = MIN_Y - 170;
 /** Portrait control band: snow (world units) left visible between the ground line and the top of the band. */
 const BAND_LIP = 12;
+/** Aim-guide integration step: the same fixed step main.ts runs update() at. */
+const PREDICT_STEP = 1 / 120;
 const DROP_COOLDOWN = 0.25;
 /** A tap during the cooldown is remembered this long and fires as soon as the cooldown ends. */
 const DROP_BUFFER = 0.25;
@@ -598,15 +600,19 @@ export class Game {
   // Predict where a present dropped right now would land (Elf aim guide).
   // `pts` is the path as the player sees it on screen (relative to the moving sleigh/camera),
   // `land` is the world spot it hits; that spot scrolls left into the end of the path by landing time.
+  // Steps exactly like update() (same fixed step, wind easing toward the current gust target), so the guide
+  // matches the real fall unless a new gust starts mid-fall.
   predict(): { pts: Point[]; land: Point | null } {
     const p = this.dropOrigin();
     const v = this.speed;
     const pts: Point[] = [{ x: p.x, y: p.y }];
-    const dt = 1 / 60;
-    for (let i = 0; i < 240; i++) {
-      stepPresent(p, dt, 0);
+    const dt = PREDICT_STEP;
+    let wind = this.wind;
+    for (let i = 0; i < 4 / dt; i++) {
+      if (!this.demo) wind += (this.windTarget - wind) * Math.min(1, dt * 1.5);
+      stepPresent(p, dt, wind);
       const t = (i + 1) * dt;
-      if (i % 2 === 0) pts.push({ x: p.x - v * t, y: p.y });
+      if (i % 4 === 0) pts.push({ x: p.x - v * t, y: p.y });
       let hit = p.y + PRESENT_R >= GROUND_Y;
       for (const h of this.houses) {
         if (h.x - 30 > p.x) break;
@@ -668,6 +674,11 @@ export class Game {
     // world layer 2: aim guide, projectiles, sleigh, effects
     ctx.save();
     ctx.translate(-camX, 0);
+    // naughty signs + roof pennants: after the ground and fog so they always read clearly
+    for (const h of this.houses) {
+      if (h.x > camX + W + 60) break;
+      if (h.x + h.w + 60 > camX) drawNaughtyMarks(ctx, h, T, this.time);
+    }
     drawSpotlights(ctx, targets, nose, noseK, this.time, T);
     for (const p of this.powerUps) {
       if (p.taken || p.x < camX - 40) continue;

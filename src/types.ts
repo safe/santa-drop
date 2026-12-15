@@ -18,7 +18,7 @@ export interface Theme {
   text: string; muted: string; red: string; redShadow: string; gold: string; goldGlow: string; pine: string;
   walls: readonly WallPalette[];
   roof: string; windowDark: string; windowLit: string; kid: string; door: string;
-  sign: string; signEdge: string; signFace: string; wood: string;
+  naughty: string; naughtyEdge: string; naughtyText: string; naughtyPost: string; naughtyGlow: string; wood: string;
   reindeer: string; nose: string; skin: string; beard: string; sack: string;
   presents: readonly string[];
   ribbon: string; coal: string; coalEdge: string; coalShine: string;

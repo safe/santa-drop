@@ -31,7 +31,7 @@ export function generateHouses(level: LevelData, rng: Rng, length: number, groun
     // Chimney sits on the roof slope; top opening is CHIMNEY_H above the roof at its centre.
     house.chimBase = roofY(house, house.chimX) + 4;
     house.chimTop = roofY(house, house.chimX) - CHIMNEY_H - (level.flat ? 0 : 4);
-    house.signX = x - 24; // naughty sign stands in the front yard (left of the house)
+    house.signX = x - 12; // naughty sign stands in the front yard, at the house's left corner
     houses.push(house);
     // decor between this house and the next
     const gap = rand(rng, level.gap[0], level.gap[1]);
@@ -103,6 +103,7 @@ export function drawHouse(ctx: CanvasRenderingContext2D, h: House, theme: Theme,
   ctx.fillRect(cx - cw / 2, h.chimTop, cw, h.chimBase - h.chimTop);
   ctx.fillStyle = theme.roof;
   ctx.fillRect(cx - cw / 2 - 4, h.chimTop - 6, cw + 8, 7); // snow cap / rim
+  if (h.kind === 'naughty') { ctx.fillStyle = theme.naughty; ctx.fillRect(cx - cw / 2, h.chimTop + 1, cw, 4); } // red band
 
   // roof: snow-covered gable or flat top
   ctx.fillStyle = theme.roof;
@@ -123,21 +124,45 @@ export function drawHouse(ctx: CanvasRenderingContext2D, h: House, theme: Theme,
     ctx.beginPath(); ctx.moveTo(cx - cw / 2 + 3, h.chimTop - 12); ctx.lineTo(cx + cw / 2 - 3, h.chimTop - 12); ctx.stroke();
     ctx.setLineDash([]);
   }
+}
 
-  // naughty sign: post + white board with a grumpy face
-  if (h.kind === 'naughty') {
-    const sx = h.signX, sy = groundY - 30;
-    ctx.fillStyle = theme.wood; ctx.fillRect(sx - 1.5, sy, 3, 34);
-    ctx.fillStyle = theme.sign; ctx.strokeStyle = theme.signEdge; ctx.lineWidth = 2;
-    roundRect(ctx, sx - 18, sy - 18, 36, 22, 3); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = theme.signFace; ctx.strokeStyle = theme.signFace; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.arc(sx - 6, sy - 9, 1.6, 0, Math.PI * 2); ctx.arc(sx + 6, sy - 9, 1.6, 0, Math.PI * 2); ctx.fill();
-    ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(sx - 9, sy - 13); ctx.lineTo(sx - 3, sy - 11); ctx.moveTo(sx + 9, sy - 13); ctx.lineTo(sx + 3, sy - 11); ctx.stroke();
-    ctx.lineWidth = 1.8;
-    ctx.beginPath(); ctx.moveTo(sx - 7, sy - 1); ctx.quadraticCurveTo(sx, sy - 6, sx + 7, sy - 1); ctx.stroke();
-    ctx.lineCap = 'butt';
-  }
+// Naughty-house markers (drawn in a later pass than the houses, so they stay bright through fog):
+// a bold red yard sign with a grumpy face + NAUGHTY on a tall post, and a red pennant on the roof beside the chimney.
+// Purely decorative: neither affects collisions.
+const SIGN_W = 64, SIGN_H = 44, SIGN_POST = 24;  // board size; board bottom sits this far above the ground
+export function drawNaughtyMarks(ctx: CanvasRenderingContext2D, h: House, theme: Theme, time: number): void {
+  if (h.kind !== 'naughty') return;
+  const sx = h.signX, bottom = h.groundY - SIGN_POST, top = bottom - SIGN_H;
+  // post
+  ctx.fillStyle = theme.naughtyEdge; ctx.fillRect(sx - 3, bottom - 4, 6, SIGN_POST + 8);
+  ctx.fillStyle = theme.naughtyPost; ctx.fillRect(sx - 2, bottom - 4, 4, SIGN_POST + 8);
+  // board: soft red glow, dark edge, red face
+  ctx.fillStyle = theme.naughtyGlow;
+  roundRect(ctx, sx - SIGN_W / 2 - 5, top - 5, SIGN_W + 10, SIGN_H + 10, 9); ctx.fill();
+  ctx.fillStyle = theme.naughty; ctx.strokeStyle = theme.naughtyEdge; ctx.lineWidth = 3;
+  roundRect(ctx, sx - SIGN_W / 2, top, SIGN_W, SIGN_H, 5); ctx.fill(); ctx.stroke();
+  // grumpy face (white): slanted brows, dot eyes, frown
+  const fy = top + 12;
+  ctx.fillStyle = theme.naughtyText; ctx.strokeStyle = theme.naughtyText; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(sx - 7, fy, 2.2, 0, Math.PI * 2); ctx.arc(sx + 7, fy, 2.2, 0, Math.PI * 2); ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(sx - 11, fy - 6); ctx.lineTo(sx - 3, fy - 3); ctx.moveTo(sx + 11, fy - 6); ctx.lineTo(sx + 3, fy - 3); ctx.stroke();
+  ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.moveTo(sx - 6, fy + 8); ctx.quadraticCurveTo(sx, fy + 3, sx + 6, fy + 8); ctx.stroke();
+  ctx.lineCap = 'butt';
+  // NAUGHTY (cap height ~11 units)
+  ctx.font = `800 16px ${theme.fontUi}`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  ctx.fillText('NAUGHTY', sx, top + SIGN_H - 6, SIGN_W - 8);
+
+  // roof pennant: on the ridge side of the chimney, flag pointing away from it
+  const mid = h.x + h.w / 2, dir = h.chimX < mid ? 1 : -1;
+  const px = h.chimX + dir * (h.chimW / 2 + 9), base = roofY(h, px) + 2, ptop = base - 34;
+  ctx.fillStyle = theme.naughtyPost; ctx.fillRect(px - 1.5, ptop, 3, base - ptop);
+  const flap = Math.sin(time * 5 + h.x) * 2.5;
+  ctx.fillStyle = theme.naughty; ctx.strokeStyle = theme.naughtyEdge; ctx.lineWidth = 1.5; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(px, ptop); ctx.quadraticCurveTo(px + dir * 10, ptop + 3 + flap, px + dir * 20, ptop + 7 + flap);
+  ctx.quadraticCurveTo(px + dir * 10, ptop + 11 + flap * 0.5, px, ptop + 15); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.lineJoin = 'miter';
 }
 
 export function drawStar(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string): void {

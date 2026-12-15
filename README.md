@@ -29,17 +29,18 @@ npm run preview     # serve dist/ locally (also on your network) to check the pr
 
 ## Controls
 
-- Elf mode (default, for kids): the sleigh flies by itself at a fixed height per level (`elfHeight` in `levels.ts`),
-  so the player only times the drop: tap DROP or anywhere on the screen. Power-ups float on the flight line and are
-  collected automatically; birds stay clear of it and never hit. Up/down drags and keys are ignored.
-- Santa mode, touch: drag on the left side of the screen to fly up/down; tap DROP (or the right side) to drop.
+- Touch: drag on the left side of the screen to fly up/down; tap DROP (or the right side) to drop.
+- Two difficulty modes that play identically (same steering, physics, chimney size, wind, birds, planes and
+  penalties). The only difference: Elf mode (default, for kids) draws the aim guide, a dotted line showing where a
+  present dropped now would land; Santa mode has no aim line. The aim guide can also be switched off on the How-to screen.
+- Naughty houses (they want coal) have a red NAUGHTY sign in the front yard and a red pennant on the roof.
 - Present/coal toggle next to DROP. Pause settings include a left-handed swap (mirrors DROP and the toggle).
 - Portrait and landscape both work, and you can rotate mid-level. Landscape shows a 390-unit-tall slice of the world.
   Portrait shows a 440-unit-wide slice with extra sky above the town, and in a level the town sits on a band of
   snow that holds DROP, the toggle and the altitude strip, so no control covers a house. It also runs the simulation at 0.72x pace,
   because less of the town is visible ahead. Arcs, scoring and level length are the same in game time.
   Rotating during a level pauses it, and Resume continues the same run in the new layout.
-- Keyboard: Arrow keys / W / S fly (Santa mode), Space drops, C toggles coal, P or Esc pauses. Mouse works too.
+- Keyboard: Arrow keys / W / S fly, Space drops, C toggles coal, P or Esc pauses. Mouse works too.
 
 ## Code layout
 

@@ -159,14 +159,12 @@ function updateHud(g: Game): void {
     $('#hud-night').style.width = `${v}%`;
     $('.night-bar').setAttribute('aria-valuenow', String(v));
   });
-  setIf('windOn', g.mode.wind, (v) => $('#hud-wind').classList.toggle('hidden', !v));
-  if (g.mode.wind) {
-    setIf('wind', Math.round(g.wind / 5), () => {
-      const a = $<SVGSVGElement>('#wind-arrow');
-      a.style.transform = `scaleX(${g.wind < 0 ? -1 : 1})`;
-      a.style.opacity = String(0.35 + Math.min(1, Math.abs(g.wind) / 60) * 0.65);
-    });
-  }
+  setIf('windOn', true, () => $('#hud-wind').classList.remove('hidden'));
+  setIf('wind', Math.round(g.wind / 5), () => {
+    const a = $<SVGSVGElement>('#wind-arrow');
+    a.style.transform = `scaleX(${g.wind < 0 ? -1 : 1})`;
+    a.style.opacity = String(0.35 + Math.min(1, Math.abs(g.wind) / 60) * 0.65);
+  });
   setIf('coalLeft', g.coalLeft, (v) => { $('#coal-count').textContent = String(v); $<HTMLButtonElement>('#btn-coal').disabled = v <= 0; $('#btn-coal').setAttribute('aria-label', `Coal, ${v} left`); });
   setIf('coal', g.coal, (v) => {
     $('#btn-present').classList.toggle('on', !v); $('#btn-present').setAttribute('aria-pressed', String(!v));
@@ -381,7 +379,7 @@ function applySettings(): void {
 }
 function syncHowto(): void {
   $('#btn-aimguide').setAttribute('aria-pressed', String(save.aimGuide));
-  $('#screen-howto').classList.toggle('elf', save.mode === 'elf');
+  $('#screen-howto').classList.toggle('elf', save.mode === 'elf');  // Elf adds the "follow the dotted line" tip
 }
 
 // ------------------------------------------------------------------ wiring
