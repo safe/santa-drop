@@ -24,6 +24,9 @@
   <!-- All DOM UI lives in #ui, laid out in design units (landscape: 390px tall; portrait: 375px wide) and scaled to the screen by main.ts -->
   <div id="ui">
 
+    <!-- Portrait: measures the control band under the town (main.ts sizes the camera from it; empty in landscape) -->
+    <div id="control-band" aria-hidden="true"></div>
+
     <!-- ============ In-game HUD ============ -->
     <div id="hud" class="hidden">
       <div class="hud-score">

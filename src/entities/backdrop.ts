@@ -119,3 +119,39 @@ export function drawGround(ctx: CanvasRenderingContext2D, camX: number, W: numbe
   }
   ctx.lineTo(W + 20, H); ctx.closePath(); ctx.fill();
 }
+
+/**
+ * Portrait only: the snowy yard in front of the town, filling the band the on-screen controls sit in
+ * (world y groundY..bottom). A trodden path with footprints and soft foreground drifts, all scrolling with the world.
+ */
+export function drawYard(ctx: CanvasRenderingContext2D, camX: number, W: number, groundY: number, bottom: number,
+  theme: Theme): void {
+  const depth = bottom - groundY;
+  const wave = (sx: number, k: number, amp: number): number => {
+    const wx = (sx + camX * k) * 0.008;
+    return Math.sin(wx) * amp + Math.sin(wx * 2.3 + 1) * amp * 0.5;
+  };
+  // trodden path a little below the house fronts
+  const pathY = groundY + Math.min(34, depth * 0.3), pathH = 16;
+  ctx.fillStyle = theme.yardShade;
+  ctx.beginPath(); ctx.moveTo(-20, pathY + wave(-20, 1, 2.5));
+  for (let sx = 0; sx <= W + 20; sx += 20) ctx.lineTo(sx, pathY + wave(sx, 1, 2.5));
+  for (let sx = W + 20; sx >= -20; sx -= 20) ctx.lineTo(sx, pathY + pathH + wave(sx + 90, 1, 2));
+  ctx.closePath(); ctx.fill();
+  // footprints along it
+  ctx.fillStyle = theme.footprint;
+  const step = 15, first = Math.floor((camX - 20) / step);
+  for (let i = first; i * step < camX + W + 20; i++) {
+    const sx = i * step - camX, side = i & 1 ? 3.5 : -3.5;
+    const y = pathY + pathH * 0.5 + side + wave(sx, 1, 2.5) * 0.5;
+    ctx.beginPath(); ctx.ellipse(sx, y, 3, 1.7, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  // foreground drifts (slightly faster: closer to the viewer), deepening toward the bottom edge
+  ctx.fillStyle = theme.yardShade;
+  for (const [f, k, amp] of [[0.55, 1.25, 7], [0.78, 1.5, 9]] as const) {
+    const y0 = groundY + depth * f;
+    ctx.beginPath(); ctx.moveTo(-20, bottom + 20);
+    for (let sx = -20; sx <= W + 20; sx += 20) ctx.lineTo(sx, y0 + wave(sx * 0.7, k, amp));
+    ctx.lineTo(W + 20, bottom + 20); ctx.closePath(); ctx.fill();
+  }
+}

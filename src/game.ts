@@ -12,7 +12,7 @@ import { drawPowerUp, generatePowerUps, powerUpColor, skyCeiling, POWERUP_R } fr
 import { createFlock, createPlane, drawFlock, drawPlane, drawPlaneWarning, scatterFlock, updateFlock, BIRD_R, PLANE_H, PLANE_W }
   from './entities/hazard';
 import { drawFog, drawSpotlights, type Light } from './entities/fog';
-import { createBackdrop, drawBackdrop, drawGround, type Backdrop } from './entities/backdrop';
+import { createBackdrop, drawBackdrop, drawGround, drawYard, type Backdrop } from './entities/backdrop';
 import { sfx, vibrate } from './audio';
 import type { Input } from './input';
 import type {
@@ -47,6 +47,8 @@ export const GROUND_Y = 336;        // snow line (presents below this are a miss
 const MIN_Y = 70, MAX_Y = GROUND_Y - 60;
 /** Portrait: highest the sleigh may fly (world y), so drops stay short enough to read and land on screen. */
 const PORTRAIT_MIN_Y = MIN_Y - 170;
+/** Portrait control band: snow (world units) left visible between the ground line and the top of the band. */
+const BAND_LIP = 12;
 const DROP_COOLDOWN = 0.25;
 /** A tap during the cooldown is remembered this long and fires as soon as the cooldown ends. */
 const DROP_BUFFER = 0.25;
@@ -92,6 +94,11 @@ export class Game {
   W: number; H: number;
   /** World y at the top edge of the view (0 in landscape; negative in portrait, where there is extra sky). */
   viewTop: number;
+  /**
+   * Portrait: world units of snow below the ground line reserved for the on-screen controls (0 in landscape).
+   * The camera drops the town above this band so DROP and the toggle never cover houses.
+   */
+  band = 0;
   portrait: boolean;
   /** Highest altitude (smallest y) the sleigh may currently fly at. */
   minY: number;
@@ -194,9 +201,10 @@ export class Game {
    * New view size (world units). Gameplay state lives in world units, so only the camera changes; the sleigh is
    * just kept inside the altitude band of the new layout.
    */
-  resize(W: number, H = VIEW_H, portrait = false): void {
+  resize(W: number, H = VIEW_H, portrait = false, band = 0): void {
     this.W = W; this.H = Math.max(H, VIEW_H); this.portrait = portrait;
-    this.viewTop = VIEW_H - this.H;
+    this.band = portrait ? band : 0;
+    this.viewTop = this.viewBottom - this.H;
     this.minY = portrait ? Math.min(MIN_Y, Math.max(this.viewTop + this.H * 0.32, PORTRAIT_MIN_Y)) : MIN_Y;
     if (!this.demo && !this.fixedHeight) {
       const s = this.sleigh;
@@ -204,6 +212,9 @@ export class Game {
       s.y = clamp(s.y, this.minY, MAX_Y); s.prevY = clamp(s.prevY, this.minY, MAX_Y);
     }
   }
+
+  /** World y at the bottom edge of the view: VIEW_H, or lower in portrait when a control band sits under the town. */
+  get viewBottom(): number { return Math.max(VIEW_H, GROUND_Y + BAND_LIP + this.band); }
 
   /** Simulation speed factor (main.ts scales the fixed step by it); see PORTRAIT_PACE. */
   get pace(): number { return this.portrait && !this.demo ? PORTRAIT_PACE : 1; }
@@ -664,7 +675,7 @@ export class Game {
     ctx.translate(ox, oy - top);
     // portrait: the moon rises into the extra sky (title screen: top right, beside the logo)
     const moon = top >= 0 ? this.moon : this.demo ? { x: 0.8, y: top + H * 0.17, r: 32 } : { ...this.moon, y: this.moon.y + top * 0.7 };
-    drawBackdrop(ctx, this.backdrop, camX, W, top, VIEW_H, GROUND_Y, this.time, T, moon);
+    drawBackdrop(ctx, this.backdrop, camX, W, top, this.viewBottom, GROUND_Y, this.time, T, moon);
     if (this.mode.wind && !this.demo) drawWindStreaks(ctx, W, top, H, this.time, this.wind, T);
 
     // world layer 1: scenery + houses
@@ -677,7 +688,8 @@ export class Game {
     }
     ctx.restore();
 
-    drawGround(ctx, camX, W, VIEW_H + 20, GROUND_Y, T);
+    drawGround(ctx, camX, W, this.viewBottom + 20, GROUND_Y, T);
+    if (this.band > 0) drawYard(ctx, camX, W, GROUND_Y, this.viewBottom, T);
 
     // fog (later levels); the glowing nose punches light through it around the nose and the chimneys ahead
     if (this.level.fog > 0 && !this.demo) {
@@ -686,7 +698,7 @@ export class Game {
         lights.push({ x: nose.x - camX, y: nose.y - top, r: 80 * noseK });
         for (const h of targets) lights.push({ x: h.chimX - camX, y: h.chimTop + 6 - top, r: 85 * noseK });
       }
-      drawFog(ctx, W, H, top, camX, this.time, this.level.fog, lights, T);
+      drawFog(ctx, W, H, top, camX, this.time, this.level.fog, lights, T, VIEW_H - top);
     }
 
     // world layer 2: aim guide, projectiles, sleigh, effects

@@ -13,6 +13,8 @@ export interface Theme {
   hillFar: string; hill: string; skyline: string; skylineWindow: string;
   aurora: readonly [string, string];
   windStreak: string; snow: string; snowShade: string; ground: string;
+  /** Portrait control band under the town: trodden-path / drift shading and footprints (tints over `ground`). */
+  yardShade: string; footprint: string;
   text: string; muted: string; red: string; redShadow: string; gold: string; goldGlow: string; pine: string;
   walls: readonly WallPalette[];
   roof: string; windowDark: string; windowLit: string; kid: string; door: string;

@@ -169,6 +169,8 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 #hud.lefty .hud-score { left: calc(var(--gl) + 0px); }
 /* Elf mode flies at a fixed height: no altitude strip (the whole screen is a drop button) */
 #hud.fixed .drag-strip { display: none; }
+/* portrait only (see the media query): invisible probe for the height of the control band */
+#control-band { display: none; position: absolute; left: 0; right: 0; bottom: 0; visibility: hidden; pointer-events: none; --band: 122px; }
 
 /* ---------- Title ---------- */
 .title-block { position: absolute; left: var(--gl); top: 34px; width: 360px; display: flex; flex-direction: column; gap: 6px; }
@@ -336,9 +338,15 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
   .hud-powers { top: calc(62px + var(--gt)); right: calc(var(--gr) + 96px); flex-wrap: wrap; }
   .toast { top: calc(140px + var(--gt)); bottom: auto; max-width: calc(100% - 24px); }
   .toast span:last-child { overflow: hidden; text-overflow: ellipsis; }
-  /* controls hug the bottom corners: drag strip bottom-left, toggle + DROP bottom-right */
-  .drag-strip { top: auto; bottom: calc(18px + var(--gb)); height: 196px; width: 46px; }
-  .drag-strip .knob { left: 10px; }
+  /* controls live in their own band of snow under the town (the camera keeps every house above it):
+     drag strip bottom-left, toggle + DROP bottom-right. Keep --band in step with the controls' height. */
+  #control-band { display: block; height: calc(var(--band) + var(--gb)); }
+  .drag-strip {
+    top: auto; bottom: calc(18px + var(--gb)); height: 90px; width: 46px; padding: 8px 0;
+    background: rgba(14, 26, 61, 0.1); border-color: rgba(14, 26, 61, 0.22);
+  }
+  .drag-strip svg path { stroke: var(--night); }
+  .drag-strip .knob { left: 10px; background: rgba(14, 26, 61, 0.35); border-color: rgba(14, 26, 61, 0.6); }
   .drop-group { bottom: calc(18px + var(--gb)); }
   #hud.lefty .drag-strip { left: auto; right: var(--gr); }
 

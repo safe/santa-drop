@@ -17,6 +17,8 @@ export const THEME: Theme = {
   snow: '#f4f7ff',
   snowShade: '#c9d4f5',
   ground: '#f4f7ff',
+  yardShade: 'rgba(42, 58, 102, 0.07)',
+  footprint: 'rgba(42, 58, 102, 0.16)',
   text: '#fff8ec',
   muted: '#c9d4f5',
   red: '#d7263d',

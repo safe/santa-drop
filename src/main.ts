@@ -45,12 +45,13 @@ let state: State = 'title';                  // title | howto | levels | playing
 let game: Game | null = null;                      // current level run
 const demo = new Game({ level: level(0), demo: true });
 let pendingLevel = 0;                 // level to start after the How-to screen
-let viewW = 844, viewH = VIEW_H, renderScale = 1, unitsPerPx = 1, portrait = false;
+let viewW = 844, viewH = VIEW_H, renderScale = 1, unitsPerPx = 1, portrait = false, bandUnits = 0;
 const portraitQuery = matchMedia('(orientation: portrait)');
 
 // ------------------------------------------------------------------ sizing
 // Landscape: the world view is 390 units tall and as wide as the aspect allows.
-// Portrait: it is PORTRAIT_W units wide and the extra height is sky above the town (ground stays at the bottom).
+// Portrait: it is PORTRAIT_W units wide and the extra height is sky above the town; in a level the town sits on
+// top of a band of snow that holds the controls (#control-band), so they never cover a house.
 function resize(): void {
   const cw = window.innerWidth, ch = window.innerHeight;
   const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
@@ -62,11 +63,14 @@ function resize(): void {
   viewW = canvas.width / renderScale;
   viewH = portrait ? canvas.height / renderScale : VIEW_H;
   unitsPerPx = portrait ? PORTRAIT_W / cw : VIEW_H / ch;
-  demo.resize(viewW, viewH, portrait);
-  if (game) game.resize(viewW, viewH, portrait);
   // DOM UI: landscape is laid out in 390px-tall design space; portrait in 375px-wide design space
   const s = portrait ? Math.max(0.8, Math.min(1.6, cw / 375)) : Math.max(0.7, Math.min(1.6, ch / 390));
   document.documentElement.style.setProperty('--s', s.toFixed(4));
+  // portrait: the controls get a band of snow under the town (CSS sizes it, incl. the home-indicator inset)
+  const band = portrait ? $('#control-band').getBoundingClientRect().height * unitsPerPx : 0;
+  demo.resize(viewW, viewH, portrait);
+  if (game) game.resize(viewW, viewH, portrait, band);
+  bandUnits = band;
   placeDemoSleigh();
   // rotating mid-level: pause so the new layout doesn't catch the player out (Resume continues the same run)
   if (portrait !== wasPortrait && state === 'playing') pauseGame();
@@ -122,7 +126,7 @@ function requestLevel(i: number): void {
 function startLevel(i: number): void {
   game = new Game({ level: level(i), levelIndex: i, mode: save.mode, aimGuide: save.aimGuide, input, onEnd: finishLevel,
     onPowerUp: introducePowerUp });
-  game.resize(viewW, viewH, portrait);
+  game.resize(viewW, viewH, portrait, bandUnits);
   input.reset();
   input.tapToDrop = game.fixedHeight;
   $('#hud').classList.toggle('fixed', game.fixedHeight);
