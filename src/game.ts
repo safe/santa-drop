@@ -1,6 +1,6 @@
 // Core gameplay: one Game instance = one run of one level (or the attract-mode demo behind menus).
 // update(dt) is called at a fixed timestep; render(ctx, alpha) interpolates between the last two steps.
-import { HAZARDS, MODES, POWERS, SCORING } from './levels';
+import { HAZARDS, MODES, POWERS, RULES, SCORING } from './levels';
 import { themeFor } from './theme';
 import { mulberry32, lerp, clamp, rand, type Rng } from './util';
 import { createSleigh, drawSleigh, noseWorld, sleighBoxes, DROP_POINT, SLEIGH_SCALE } from './entities/sleigh';
@@ -57,13 +57,6 @@ const NIGHT_LENGTH_MIN = 8 * 60;    // ... until 6:00 AM
 const POWERUP_Y: readonly [number, number] = [95, 215];   // height band pickups float in
 const BIRD_Y: readonly [number, number] = [95, 230];
 const PLANE_Y: readonly [number, number] = [80, 100];     // planes cross high
-/** Elf mode: gentle bob (units, rad/s) around the level's fixed elfHeight so the sleigh doesn't look frozen. */
-const ELF_BOB = 3, ELF_BOB_RATE = 1.7;
-/** Elf mode: power-up bubbles float this far above the sleigh anchor, i.e. through the sleigh body. */
-const ELF_POWERUP_DY = -6;
-/** Elf mode: flocks keep at least this far above / below the flight line (the V spans +-26, the sleigh -32..+22). */
-const ELF_BIRD_ABOVE: readonly [number, number] = [75, 110];
-const ELF_BIRD_BELOW: readonly [number, number] = [70, 100];
 
 interface Box { x0: number; y0: number; x1: number; y1: number }
 const hitsCircle = (b: Box, x: number, y: number, r: number): boolean =>
@@ -82,9 +75,8 @@ export class Game {
   readonly levelIndex: number;
   readonly modeKey: ModeKey;
   readonly mode: ModeConfig;
+  /** Draw the aim guide (Elf mode). This is the only difference between Elf and Santa mode. */
   readonly showAim: boolean;
-  /** Elf mode: the sleigh flies at the level's fixed height (no steering); the player only times drops. */
-  readonly fixedHeight: boolean;
   readonly input: Input | null;
   readonly demo: boolean;
   readonly onEnd: ((result: LevelResult) => void) | null;
@@ -144,7 +136,6 @@ export class Game {
     this.modeKey = mode;
     this.mode = MODES[mode];
     this.showAim = this.mode.aimGuide && aimGuide && !demo;
-    this.fixedHeight = mode === 'elf' && !demo;
     this.input = input;
     this.demo = demo;
     this.onEnd = onEnd;
@@ -157,14 +148,12 @@ export class Game {
     this.duration = duration;
     // extra runway past dawn covers Turbo bursts and Hot cocoa time
     this.length = level.speed * Math.min(duration, 3000) + 3000;
-    // Elf mode may use shorter buildings (same rng draws, so the same street, just lower) to clear the flight line
-    const genLevel = this.fixedHeight && level.elfHouseH ? { ...level, houseH: level.elfHouseH } : level;
-    const gen = generateHouses(genLevel, mulberry32(level.seed), this.length, GROUND_Y, this.mode.chimneyW, this.theme);
+    const gen = generateHouses(level, mulberry32(level.seed), this.length, GROUND_Y, RULES.chimneyW, this.theme);
     this.houses = gen.houses;
     this.decor = gen.decor;
     this.backdrop = createBackdrop(level);
 
-    this.sleigh = createSleigh(0, demo ? 150 : this.fixedHeight ? level.elfHeight : 140);
+    this.sleigh = createSleigh(0, demo ? 150 : 140);
     this.presents = [];
     this.particles = [];
     this.texts = [];
@@ -172,13 +161,11 @@ export class Game {
 
     this.powerUps = demo ? [] : generatePowerUps(level, mulberry32(level.seed ^ 0x51ed), this.houses, this.length, this.sleigh.x,
       POWERS.first, POWERS.gap, POWERUP_Y[0], POWERUP_Y[1], GROUND_Y);
-    // Elf mode: every bubble sits right on the flight line, so flying along collects it
-    if (this.fixedHeight) for (const p of this.powerUps) p.y = level.elfHeight + ELF_POWERUP_DY;
     this.powers = { nose: 0, turbo: 0, magnet: 0, sack: 0 };
     this.flocks = [];
     this.planes = [];
     this.hazardRng = mulberry32(level.seed ^ 0x2b1d);
-    this.birdTimer = HAZARDS.birdFirst * (this.mode.penalties ? 1 : HAZARDS.elfBirdGapMult);
+    this.birdTimer = HAZARDS.birdFirst;
     this.planeTimer = HAZARDS.planeFirst;
 
     this.time = 0;
@@ -206,7 +193,7 @@ export class Game {
     this.band = portrait ? band : 0;
     this.viewTop = this.viewBottom - this.H;
     this.minY = portrait ? Math.min(MIN_Y, Math.max(this.viewTop + this.H * 0.32, PORTRAIT_MIN_Y)) : MIN_Y;
-    if (!this.demo && !this.fixedHeight) {
+    if (!this.demo) {
       const s = this.sleigh;
       s.targetY = clamp(s.targetY, this.minY, MAX_Y);
       s.y = clamp(s.y, this.minY, MAX_Y); s.prevY = clamp(s.prevY, this.minY, MAX_Y);
@@ -271,17 +258,13 @@ export class Game {
     if (this.demo) {
       // portrait title screen: the demo sleigh flies mid-sky, between the title and the buttons
       s.targetY = (this.portrait ? this.viewTop + this.H * this.demoFrac : 150) + Math.sin(this.time * 0.7) * 14;
-    } else if (this.fixedHeight) {
-      // Elf mode: fixed altitude with a gentle bob; drags and up/down keys do nothing
-      if (this.input) this.input.consumeDrag();
-      s.targetY = L.elfHeight + Math.sin(this.time * ELF_BOB_RATE) * ELF_BOB;
     } else if (this.input && !this.ended) {
       const drag = this.input.consumeDrag();
       if (s.stun > 0) s.targetY += 18 * dt;  // stunned: no steering, drift down a touch
       else s.targetY += drag * 1.35 + this.input.axis * 260 * dt;
     }
-    if (!this.fixedHeight) s.targetY = clamp(s.targetY, this.demo ? this.viewTop + 40 : this.minY, MAX_Y);
-    const ny = this.fixedHeight ? s.targetY : s.y + (s.targetY - s.y) * (1 - Math.exp(-12 * dt));
+    s.targetY = clamp(s.targetY, this.demo ? this.viewTop + 40 : this.minY, MAX_Y);
+    const ny = s.y + (s.targetY - s.y) * (1 - Math.exp(-12 * dt));
     s.vy = (ny - s.y) / dt;
     s.y = ny;
     s.x += this.speed * dt;
@@ -301,7 +284,7 @@ export class Game {
       s.y -= lift; s.targetY = Math.min(s.targetY, s.y);
       if (s.bonkTimer <= 0 && !this.demo && lift > 1.5) {
         s.bonkTimer = 0.8;
-        if (L.sideStun && this.mode.penalties) this.stunHit(HAZARDS.sideStun, 'Ouch!');  // tall city walls hurt in Santa mode
+        if (L.sideStun) this.stunHit(HAZARDS.sideStun, 'Ouch!');  // tall city walls hurt
         else {
           this.shake = Math.max(this.shake, 0.5); sfx.bonk(); vibrate(30);
           spawnText(this.texts, s.x + 60, s.y - 40, 'Bonk!', this.theme.muted, 18);
@@ -309,8 +292,8 @@ export class Game {
       }
     }
 
-    // wind gusts (Santa mode only)
-    if (this.mode.wind && !this.demo) {
+    // wind gusts
+    if (!this.demo) {
       this.windTimer -= dt;
       if (this.windTimer <= 0) {
         this.windTarget = (this.rng() * 2 - 1) * L.wind;
@@ -446,14 +429,14 @@ export class Game {
 
   // ---------------------------------------------------------------- hazards
   updateHazards(dt: number): void {
-    const s = this.sleigh, santa = this.mode.penalties, rng = this.hazardRng, L = this.level;
+    const s = this.sleigh, rng = this.hazardRng, L = this.level;
     if (!this.ended) {
       this.birdTimer -= dt;
       if (this.birdTimer <= 0) {
-        this.birdTimer = rand(rng, L.birdGap[0], L.birdGap[1]) * (santa ? 1 : HAZARDS.elfBirdGapMult);
-        this.spawnBirds(santa ? this.bandY(rand(rng, BIRD_Y[0], BIRD_Y[1])) : this.elfBirdY(), this.camX + this.W + 30);
+        this.birdTimer = rand(rng, L.birdGap[0], L.birdGap[1]);
+        this.spawnBirds(this.bandY(rand(rng, BIRD_Y[0], BIRD_Y[1])), this.camX + this.W + 30);
       }
-      if (santa && L.planes) {
+      if (L.planes) {
         this.planeTimer -= dt;
         if (this.planeTimer <= 0) {
           this.planeTimer = rand(rng, HAZARDS.planeGap[0], HAZARDS.planeGap[1]);
@@ -464,7 +447,7 @@ export class Game {
     const boxes = sleighBoxes(s.x, s.y), camX = this.camX;
     for (const f of this.flocks) {
       updateFlock(f, dt, this.time);
-      if (f.hit || this.ended || this.fixedHeight) continue;  // Elf mode: birds are scenery, they never hit
+      if (f.hit || this.ended) continue;
       for (const b of f.birds) {
         if (boxes.some((bx) => hitsCircle(bx, b.x, b.y, BIRD_R))) { this.birdHit(f, b.x, b.y); break; }
       }
@@ -480,24 +463,15 @@ export class Game {
       const box: Box = { x0: p.x - PLANE_W * 0.5, y0: p.y - PLANE_H * 0.5, x1: p.x + PLANE_W * 0.9, y1: p.y + PLANE_H * 0.6 };
       if (!p.hit && !this.ended && boxes.some((b) => hitsBox(b, box))) {
         p.hit = true;
-        if (santa) this.stunHit(HAZARDS.planeStun, 'Whoa!');
-        else this.bump(p.x, p.y);
+        this.stunHit(HAZARDS.planeStun, 'Whoa!');
       }
     }
     this.planes = this.planes.filter((p) => !p.live || p.x + PLANE_W > camX - 40);
   }
 
-  /** Elf mode: a flock height well clear of the fixed flight line: above it, or below it if there's no sky above. */
-  elfBirdY(): number {
-    const y = this.level.elfHeight, rng = this.hazardRng;
-    const above = Math.max(y - rand(rng, ELF_BIRD_ABOVE[0], ELF_BIRD_ABOVE[1]), this.viewTop + 30);
-    return y - above >= ELF_BIRD_ABOVE[0] ? above : y + rand(rng, ELF_BIRD_BELOW[0], ELF_BIRD_BELOW[1]);
-  }
-
   /** Debug/test hook (also used by the spawner): a flock entering at world x (default: just ahead of the sleigh). */
   spawnBirds(y = this.sleigh.y - 8, x = this.sleigh.x + 300): void {
-    const speedMult = this.mode.penalties ? 1 : HAZARDS.elfBirdSpeedMult;
-    const speed = rand(this.hazardRng, HAZARDS.birdSpeed[0], HAZARDS.birdSpeed[1]) * speedMult;
+    const speed = rand(this.hazardRng, HAZARDS.birdSpeed[0], HAZARDS.birdSpeed[1]);
     this.flocks.push(createFlock(this.hazardRng, x, y, speed));
   }
 
@@ -512,20 +486,11 @@ export class Game {
     scatterFlock(f, this.hazardRng);
     spawnBurst(this.particles, x, y, [T.bird, T.birdWing, T.snow], 12, 120);
     sfx.flap();
-    if (!this.mode.penalties) { this.bump(x, y); return; }
     s.wobble = HAZARDS.wobble; s.targetY += 10;
     const lost = this.combo > 0;
     this.combo = 0;
     spawnText(this.texts, s.x + 60, this.textY(s.y, 44, 60), 'Flap!', T.bad, 22, lost ? 'COMBO LOST' : '');
     this.shake = Math.max(this.shake, 0.45); vibrate(40);
-  }
-
-  /** Elf-mode hazard contact: a harmless bump. */
-  bump(x: number, y: number): void {
-    const s = this.sleigh;
-    s.wobble = Math.max(s.wobble, HAZARDS.elfWobble); s.targetY += 6;
-    spawnText(this.texts, x, this.textY(y, 30, 50), 'Bump!', this.theme.muted, 18);
-    this.shake = Math.max(this.shake, 0.25); sfx.bonk();
   }
 
   /** Santa-mode crash: stunned (no steering/dropping), combo reset. */
@@ -557,18 +522,16 @@ export class Game {
   // Scoring rules for a landed present/coal.
   land(p: Present, h: House | null, type: LandType): void {
     p.alive = false;
-    const T = this.theme, st = this.stats, pen = this.mode.penalties;
+    const T = this.theme, st = this.stats;
     // keep the label on screen: presents that land far left (behind the sleigh) would clip at the edge
     const tx = Math.max(p.x, this.camX + 70), ty = (h ? Math.min(p.y, h.chimTop) : p.y) - 30;
     const text = (t: string, c: string, size: number, sub?: string): void => spawnText(this.texts, tx, ty, t, c, size, sub);
     const add = (pts: number): number => { const before = this.score; this.score = Math.max(0, this.score + pts); return this.score - before; };
     const penalty = (pts: number, label: string): void => {
       st.penalties++;
-      if (pen) {
-        st.penaltyPts += add(pts); this.combo = 0;
-        text(`${pts}`, T.bad, 24, label); sfx.penalty(); vibrate(70);
-        this.shake = Math.max(this.shake, 0.6);
-      } else { text(label, T.muted, 18); sfx.roof(); }
+      st.penaltyPts += add(pts); this.combo = 0;
+      text(`${pts}`, T.bad, 24, label); sfx.penalty(); vibrate(70);
+      this.shake = Math.max(this.shake, 0.6);
       spawnBurst(this.particles, p.x, p.y, [T.muted, T.snow], 8, 90);
     };
 
@@ -677,7 +640,7 @@ export class Game {
     // portrait: the moon rises into the extra sky (title screen: top right, beside the logo)
     const moon = top >= 0 ? this.moon : this.demo ? { x: 0.8, y: top + H * 0.17, r: 32 } : { ...this.moon, y: this.moon.y + top * 0.7 };
     drawBackdrop(ctx, this.backdrop, camX, W, top, this.viewBottom, GROUND_Y, this.time, T, moon);
-    if (this.mode.wind && !this.demo) drawWindStreaks(ctx, W, top, H, this.time, this.wind, T);
+    if (!this.demo) drawWindStreaks(ctx, W, top, H, this.time, this.wind, T);
 
     // world layer 1: scenery + houses
     ctx.save();

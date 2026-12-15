@@ -116,10 +116,9 @@ function show(name: ScreenName | 'playing'): void {
 
 function latestLevel(): number { return Math.min(save.unlocked, LEVELS.length) - 1; }
 
-// How to play shows once, and once more (Santa version, with the steering step) the first time Santa mode is played.
-const needsHowto = (): boolean => (save.mode === 'santa' ? !save.seenHowToSanta : !save.seenHowTo);
+// How to play shows once (same for both modes).
 function requestLevel(i: number): void {
-  if (needsHowto()) { pendingLevel = i; syncHowto(); show('howto'); return; }
+  if (!save.seenHowTo) { pendingLevel = i; syncHowto(); show('howto'); return; }
   startLevel(i);
 }
 
@@ -128,8 +127,6 @@ function startLevel(i: number): void {
     onPowerUp: introducePowerUp });
   game.resize(viewW, viewH, portrait, bandUnits);
   input.reset();
-  input.tapToDrop = game.fixedHeight;
-  $('#hud').classList.toggle('fixed', game.fixedHeight);
   hudCache = {};
   $('#toast').classList.add('hidden');
   acc = 0;
@@ -287,12 +284,12 @@ function finishLevel(res: LevelResult): void {
     ['Chimneys', `${st.chimneys} × 200`, st.chimneyPts],
     ['Perfects', `${st.perfects} × 300`, st.perfectPts],
     ['Combo bonus', `<span class="chip">best x${Math.min(4, Math.max(1, st.bestCombo))}</span>`, st.comboPts, true],
-    ['Coal for grumpy houses', `${st.coal}`, st.coalPts],
+    ['Coal for naughty houses', `${st.coal}`, st.coalPts],
     ['Roofs', `${st.roofs} × 50`, st.roofPts],
     ['Power-ups', `${st.powerUps}${st.boostPts > 0 ? ' · turbo x1.5' : ''}`, st.boostPts, false, st.boostPts > 0 ? '' : 'muted'],
     ['Missed', `${st.misses}`, 0, false, 'muted'],
   ];
-  if (res.mode === 'santa') rows.push(['Penalties', `${st.penalties}`, st.penaltyPts, false, st.penaltyPts < 0 ? 'bad' : 'muted']);
+  rows.push(['Penalties', `${st.penalties}`, st.penaltyPts, false, st.penaltyPts < 0 ? 'bad' : 'muted']);
   $('#breakdown-rows').innerHTML = rows.map(([name, detail, val, raw, cls]) =>
     `<div class="brow"><b>${name}</b>${raw ? detail : `<span class="detail">${detail}</span>`}<span class="val ${cls || ''}">${val < 0 ? '−' + fmt(-val) : fmt(val)}</span></div>`).join('');
   $('#breakdown-total').textContent = fmt(res.score);
@@ -325,7 +322,7 @@ function refreshTitle(): void {
   syncMode();
 }
 
-const MODE_HINTS: Record<ModeKey, string> = { elf: 'Fixed height, aim guide, no penalties', santa: 'Steer, wind, hazards' };
+const MODE_HINTS: Record<ModeKey, string> = { elf: 'Shows where your present will land', santa: 'No aim line — trust your eye' };
 function syncMode(): void {
   document.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === save.mode)));
   document.querySelectorAll<HTMLElement>('.mode-hint').forEach((p) => { p.textContent = MODE_HINTS[save.mode]; });
@@ -392,12 +389,7 @@ const on = (sel: string, ev: string, fn: (e: Event) => void): void => $(sel).add
 on('#btn-play', 'click', () => { sfx.click(); requestLevel(latestLevel()); });
 on('#btn-levels', 'click', () => { sfx.click(); show('levels'); });
 on('#btn-levels-back', 'click', () => { sfx.click(); show('title'); });
-on('#btn-howto-ok', 'click', () => {
-  sfx.click();
-  save.seenHowTo = true;
-  if (save.mode === 'santa') save.seenHowToSanta = true;
-  writeSave(save); startLevel(pendingLevel);
-});
+on('#btn-howto-ok', 'click', () => { sfx.click(); save.seenHowTo = true; writeSave(save); startLevel(pendingLevel); });
 on('#btn-aimguide', 'click', () => { save.aimGuide = !save.aimGuide; syncHowto(); writeSave(save); sfx.click(); });
 on('#btn-sound', 'click', () => {
   const nowOn = !(save.music || save.sfx);

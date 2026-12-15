@@ -45,7 +45,7 @@ export interface LevelData {
   flat: boolean;
   /** Chance a house is naughty (wants coal) / has a kid awake (don't drop). */
   naughty: number; awake: number;
-  /** Max wind gust acceleration in Santa mode. */
+  /** Max wind gust acceleration. */
   wind: number;
   /** Score needed for 1/2/3 stars. */
   stars: readonly [number, number, number];
@@ -57,20 +57,12 @@ export interface LevelData {
   powerUps: Readonly<Record<PowerUpKind, number>>;
   /** Fog/dimming layer opacity (0 = none); the glowing nose cuts through it. */
   fog: number;
-  /** Seconds between bird flocks (Santa mode; Elf mode stretches this). */
+  /** Seconds between bird flocks. */
   birdGap: Range;
-  /** Planes cross high (Santa mode). */
+  /** Planes cross high. */
   planes: boolean;
-  /** Hitting the side of a tall building stuns (Santa mode) instead of the gentle bump. */
+  /** Hitting the side of a tall building stuns instead of the gentle bonk. */
   sideStun: boolean;
-  /**
-   * Elf mode: world y the sleigh flies at (fixed height, no steering). Must keep the runners well above the
-   * tallest possible chimney top on the level: GROUND_Y - houseH[1] - roofH[1] - 28 (flat roofs: - houseH[1] - 24),
-   * using elfHouseH when set.
-   */
-  elfHeight: number;
-  /** Elf mode: wall height range used instead of houseH (same layout, shorter buildings). */
-  elfHouseH?: Range;
 }
 
 export type PowerUpKind = 'nose' | 'turbo' | 'magnet' | 'sack' | 'cocoa';
@@ -86,7 +78,8 @@ export interface Flock { birds: Bird[]; hit: boolean }
 /** warn > 0: only the edge chevron shows; then the plane flies in from the right edge. */
 export interface Plane { x: number; y: number; vx: number; warn: number; hit: boolean; live: boolean }
 
-export interface ModeConfig { chimneyW: number; penalties: boolean; wind: boolean; aimGuide: boolean }
+/** Per-mode settings: Elf and Santa play identically; Elf only adds the aim guide. */
+export interface ModeConfig { aimGuide: boolean }
 
 export type HouseKind = 'nice' | 'naughty' | 'awake';
 
@@ -150,10 +143,8 @@ export interface SaveData extends Settings {
   mode: ModeKey;
   unlocked: number;
   best: Record<string, BestScore>;
-  /** Has seen the How-to-play screen (any mode). */
+  /** Has seen the How-to-play screen. */
   seenHowTo: boolean;
-  /** Has seen the Santa-mode version (with the steering step). Older saves: same as seenHowTo. */
-  seenHowToSanta: boolean;
   /** Power-up kinds whose one-time intro toast has been shown. */
   seenPowerUps: PowerUpKind[];
 }

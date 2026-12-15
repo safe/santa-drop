@@ -1,7 +1,6 @@
 // Unified touch / mouse / keyboard input.
 //  - Drag on the left ~55% of the screen (right side when left-handed): relative altitude control (accumulated in logical units).
 //  - Tap on the right side or the DROP button: drop.
-//  - Elf mode (fixed height, tapToDrop): no drag zone; a tap anywhere on the game drops.
 //  - Keys: Up/Down/W/S fly, Space drop, C coal toggle, P/Esc pause.
 export interface InputHandlers { pause: (() => void) | null; coal: (() => void) | null }
 
@@ -15,7 +14,6 @@ export class Input {
   drops = 0;               // queued drop requests
   enabled = false;
   leftHanded = false;      // swaps the drag zone and the tap-to-drop zone
-  tapToDrop = false;       // Elf mode: the whole screen is a drop button (no altitude dragging)
   handlers: InputHandlers = { pause: null, coal: null };
   private _drag: { id: number; lastY: number } | null = null;
   private readonly _keys = new Set<string>();
@@ -37,7 +35,7 @@ export class Input {
     if (!this.enabled) return;
     e.preventDefault();
     const fx = e.clientX / window.innerWidth;
-    if (!this.tapToDrop && (this.leftHanded ? fx > 0.45 : fx < 0.55)) {
+    if (this.leftHanded ? fx > 0.45 : fx < 0.55) {
       this._drag = { id: e.pointerId, lastY: e.clientY };
       try { this.surface.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     } else {
