@@ -170,7 +170,7 @@ function updateHud(g: Game): void {
     $('#btn-drop').setAttribute('aria-label', v ? 'Drop coal' : 'Drop present');
   });
   updatePowerChips(g.powers);
-  setIf('cool', Math.round((g.cooldown / 0.35) * 20), (v) => { $('#drop-cooldown').style.height = `${v * 5}%`; });
+  setIf('cool', Math.round((g.cooldown / 0.25) * 20), (v) => { $('#drop-cooldown').style.height = `${v * 5}%`; });
   setIf('knob', Math.round(g.sleigh.y), (v) => {
     const f = Math.max(0, Math.min(1, (v - g.minY) / (g.maxY - g.minY)));
     $('#drag-knob').style.top = `${12 + f * 76}%`;

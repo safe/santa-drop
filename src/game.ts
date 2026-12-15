@@ -47,7 +47,9 @@ export const GROUND_Y = 336;        // snow line (presents below this are a miss
 const MIN_Y = 70, MAX_Y = GROUND_Y - 60;
 /** Portrait: highest the sleigh may fly (world y), so drops stay short enough to read and land on screen. */
 const PORTRAIT_MIN_Y = MIN_Y - 170;
-const DROP_COOLDOWN = 0.35;
+const DROP_COOLDOWN = 0.25;
+/** A tap during the cooldown is remembered this long and fires as soon as the cooldown ends. */
+const DROP_BUFFER = 0.25;
 const NIGHT_START_MIN = 22 * 60;    // 10:00 PM
 const NIGHT_LENGTH_MIN = 8 * 60;    // ... until 6:00 AM
 const POWERUP_Y: readonly [number, number] = [95, 215];   // height band pickups float in
@@ -111,6 +113,8 @@ export class Game {
   coal: boolean;
   coalLeft: number;
   cooldown: number;
+  /** Seconds a buffered drop request stays valid. */
+  dropQueued = 0;
   wind: number; windTarget: number; windTimer: number;
   shake: number;
   ended: boolean; finished: boolean; endTimer: number;
@@ -289,8 +293,11 @@ export class Game {
     // dropping
     this.cooldown = Math.max(0, this.cooldown - dt);
     if (this.input && !this.demo) {
-      const n = this.input.consumeDrops();
-      if (n > 0 && this.cooldown <= 0 && !this.ended && s.stun <= 0) this.drop();
+      if (this.input.consumeDrops() > 0) this.dropQueued = DROP_BUFFER;
+      if (this.dropQueued > 0) {
+        if (this.cooldown <= 0 && !this.ended && s.stun <= 0) { this.dropQueued = 0; this.drop(); }
+        else this.dropQueued = Math.max(0, this.dropQueued - dt);
+      }
     }
 
     // projectiles
@@ -589,20 +596,24 @@ export class Game {
   }
 
   // Predict where a present dropped right now would land (Elf aim guide).
+  // `pts` is the path as the player sees it on screen (relative to the moving sleigh/camera),
+  // `land` is the world spot it hits; that spot scrolls left into the end of the path by landing time.
   predict(): { pts: Point[]; land: Point | null } {
     const p = this.dropOrigin();
+    const v = this.speed;
     const pts: Point[] = [{ x: p.x, y: p.y }];
     const dt = 1 / 60;
     for (let i = 0; i < 240; i++) {
       stepPresent(p, dt, 0);
-      if (i % 2 === 0) pts.push({ x: p.x, y: p.y });
+      const t = (i + 1) * dt;
+      if (i % 2 === 0) pts.push({ x: p.x - v * t, y: p.y });
       let hit = p.y + PRESENT_R >= GROUND_Y;
       for (const h of this.houses) {
         if (h.x - 30 > p.x) break;
         if (h.x + h.w + 30 < p.x) continue;
         if (p.y + PRESENT_R >= roofY(h, p.x) || (Math.abs(p.x - h.chimX) < h.chimW / 2 + PRESENT_R && p.y + PRESENT_R >= h.chimTop)) hit = true;
       }
-      if (hit) { pts.push({ x: p.x, y: p.y }); return { pts, land: { x: p.x, y: p.y } }; }
+      if (hit) { pts.push({ x: p.x - v * t, y: p.y }); return { pts, land: { x: p.x, y: p.y } }; }
     }
     return { pts, land: null };
   }
