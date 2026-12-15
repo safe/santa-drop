@@ -5,7 +5,8 @@ import { LEVELS } from './levels';
 import { Input } from './input';
 import { unlockAudio, suspendAudio, resumeAudio, configureAudio, sfx } from './audio';
 import { loadSave, writeSave } from './save';
-import type { BestScore, LevelData, LevelResult, ModeKey, SettingKey } from './types';
+import type { ActivePowers, BestScore, LevelData, LevelResult, ModeKey, PowerUpKind, SettingKey } from './types';
+import { POWERS } from './levels';
 
 type State = 'title' | 'howto' | 'levels' | 'playing' | 'paused' | 'complete';
 type ScreenName = 'title' | 'howto' | 'levels' | 'pause' | 'complete';
@@ -13,7 +14,7 @@ type ScreenName = 'title' | 'howto' | 'levels' | 'pause' | 'complete';
 declare global {
   interface Window {
     /** Tiny hook for automated tests / debugging. */
-    __santa: { readonly state: State; readonly game: Game | null };
+    __santa: { readonly state: State; readonly game: Game | null; start(levelIndex: number): void };
   }
 }
 
@@ -103,10 +104,12 @@ function requestLevel(i: number): void {
 }
 
 function startLevel(i: number): void {
-  game = new Game({ level: level(i), levelIndex: i, mode: save.mode, aimGuide: save.aimGuide, input, onEnd: finishLevel });
+  game = new Game({ level: level(i), levelIndex: i, mode: save.mode, aimGuide: save.aimGuide, input, onEnd: finishLevel,
+    onPowerUp: introducePowerUp });
   game.resize(viewW);
   input.reset();
   hudCache = {};
+  $('#toast').classList.add('hidden');
   acc = 0;
   show('playing');
 }
@@ -152,12 +155,82 @@ function updateHud(g: Game): void {
     $('#btn-drop').classList.toggle('coal', v);
     $('#btn-drop').setAttribute('aria-label', v ? 'Drop coal' : 'Drop present');
   });
+  updatePowerChips(g.powers);
   setIf('cool', Math.round((g.cooldown / 0.35) * 20), (v) => { $('#drop-cooldown').style.height = `${v * 5}%`; });
   setIf('knob', Math.round(g.sleigh.y), (v) => {
     const f = Math.max(0, Math.min(1, (v - 70) / 206));
     $('#drag-knob').style.top = `${12 + f * 76}%`;
   });
 }
+
+// ------------------------------------------------------------------ power-ups (HUD chips + one-time toast)
+const POWER_ICONS: Record<PowerUpKind, string> = {
+  nose: '<path d="M-4 -3 L-8 -10 M-6 -7 L-10 -6 M4 -3 L8 -10 M6 -7 L10 -6" stroke="#c98a4b" stroke-width="2" stroke-linecap="round" fill="none"/><ellipse cx="0" cy="0" rx="6" ry="5.5" fill="#c98a4b"/><circle cx="0" cy="5" r="5" fill="#ff4b5c" opacity="0.35"/><circle cx="0" cy="5" r="3.2" fill="#ff4b5c"/>',
+  turbo: '<path d="M2 -10 L-6 2 L-1 2 L-3 10 L6 -3 L1 -3 Z" fill="#ffc94a"/>',
+  magnet: '<path d="M-5 -7 V0 A5 5 0 0 0 5 0 V-7" stroke="#d7263d" stroke-width="4.5" fill="none"/><rect x="-7.3" y="-10" width="4.6" height="3.5" fill="#f4f7ff"/><rect x="2.7" y="-10" width="4.6" height="3.5" fill="#f4f7ff"/>',
+  sack: '<circle cx="0" cy="2" r="8" fill="#1f6f50"/><rect x="-3" y="-7" width="6" height="3" fill="#ffc94a"/><rect x="-3.5" y="-11" width="7" height="4.5" rx="1" fill="#d7263d"/>',
+  cocoa: '<rect x="-7" y="-4" width="11" height="12" rx="3" fill="#f4f7ff"/><path d="M4 -1 a3.5 3.5 0 0 1 0 6" stroke="#f4f7ff" stroke-width="2" fill="none"/><rect x="-5.5" y="-3" width="8" height="2.5" fill="#7a4a2e"/><path d="M-4 -6 q-2 -2 0 -4 M0 -6 q-2 -2 0 -4" stroke="#c9d4f5" stroke-width="1.5" fill="none" stroke-linecap="round"/>',
+};
+const iconSvg = (k: PowerUpKind, size: number): string =>
+  `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="-11 -11 22 22">${POWER_ICONS[k]}</svg>`;
+const TOASTS: Record<PowerUpKind, string> = {
+  nose: 'Glowing nose! Chimneys light up',
+  turbo: 'Turbo! Points x1.5',
+  magnet: 'Present magnet! Drops drift to chimneys',
+  sack: 'Sack of plenty! Next 3 drops x3',
+  cocoa: 'Hot cocoa! Dawn waits 15 minutes',
+};
+type TimedPower = keyof ActivePowers;
+const CHIPS: readonly { kind: TimedPower; full: number; label: (v: number) => string; name: string }[] = [
+  { kind: 'nose', full: POWERS.nose, label: () => 'Glowing nose', name: 'Glowing nose' },
+  { kind: 'turbo', full: POWERS.turbo, label: () => 'Turbo x1.5', name: 'Turbo' },
+  { kind: 'magnet', full: POWERS.magnet, label: () => 'Magnet', name: 'Present magnet' },
+  { kind: 'sack', full: POWERS.sackDrops, label: (v) => `Sack x3 · ${v} left`, name: 'Sack of plenty' },
+];
+const RING = 2 * Math.PI * 12;
+const chipEls = new Map<TimedPower, { el: HTMLElement; fill: SVGCircleElement; text: HTMLElement }>();
+for (const c of CHIPS) {
+  const el = document.createElement('div');
+  el.className = 'power-chip hidden';
+  el.dataset.kind = c.kind;
+  el.innerHTML = `<span class="ring"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 28 28" style="transform:rotate(-90deg)">` +
+    `<circle class="track" cx="14" cy="14" r="12" fill="none" stroke-width="3"/>` +
+    `<circle class="fill" cx="14" cy="14" r="12" fill="none" stroke-width="3" stroke-linecap="round" stroke-dasharray="${RING.toFixed(2)}"/></svg>` +
+    `<svg aria-hidden="true" width="18" height="18" viewBox="-11 -11 22 22" style="left:5px;top:5px">${POWER_ICONS[c.kind]}</svg></span><span class="label"></span>`;
+  $('#hud-powers').appendChild(el);
+  chipEls.set(c.kind, { el, fill: el.querySelector<SVGCircleElement>('.fill')!, text: el.querySelector<HTMLElement>('.label')! });
+}
+
+function updatePowerChips(p: ActivePowers): void {
+  for (const c of CHIPS) {
+    const v = p[c.kind], chip = chipEls.get(c.kind);
+    if (!chip) continue;
+    setIf(`pw-${c.kind}`, v > 0, (on) => {
+      chip.el.classList.toggle('hidden', !on);
+      if (on) { chip.el.classList.remove('pop'); void chip.el.offsetWidth; chip.el.classList.add('pop'); }
+    });
+    if (v <= 0) continue;
+    // timed power-ups drain continuously; the sack drains per drop
+    setIf(`pwv-${c.kind}`, c.kind === 'sack' ? v : Math.round(v * 20) / 20, (val) => {
+      chip.fill.style.strokeDashoffset = (RING * (1 - Math.min(1, val / c.full))).toFixed(2);
+      chip.el.classList.toggle('low', c.kind !== 'sack' && val < 2);
+    });
+    setIf(`pwl-${c.kind}`, c.label(v), (t) => { chip.text.textContent = t; chip.el.setAttribute('aria-label', `${c.name} active`); });
+  }
+}
+
+// First time each kind is collected: a small toast, remembered in save data.
+function introducePowerUp(kind: PowerUpKind): void {
+  if (save.seenPowerUps.includes(kind)) return;
+  save.seenPowerUps.push(kind);
+  writeSave(save);
+  const t = $('#toast');
+  t.innerHTML = `<span class="icon">${iconSvg(kind, 20)}</span><span>${TOASTS[kind]}</span>`;
+  t.classList.add('hidden'); void t.offsetWidth; t.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.add('hidden'), 2800);
+}
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
 // ------------------------------------------------------------------ level end
 const STAR_PATH = 'M8 1 L10 6 L15 6 L11 9.5 L12.5 15 L8 11.5 L3.5 15 L5 9.5 L1 6 L6 6 Z';
@@ -194,6 +267,7 @@ function finishLevel(res: LevelResult): void {
     ['Combo bonus', `<span class="chip">best x${Math.min(4, Math.max(1, st.bestCombo))}</span>`, st.comboPts, true],
     ['Coal for grumpy houses', `${st.coal}`, st.coalPts],
     ['Roofs', `${st.roofs} × 50`, st.roofPts],
+    ['Power-ups', `${st.powerUps}${st.boostPts > 0 ? ' · turbo x1.5' : ''}`, st.boostPts, false, st.boostPts > 0 ? '' : 'muted'],
     ['Missed', `${st.misses}`, 0, false, 'muted'],
   ];
   if (res.mode === 'santa') rows.push(['Penalties', `${st.penalties}`, st.penaltyPts, false, st.penaltyPts < 0 ? 'bad' : 'muted']);
@@ -298,7 +372,8 @@ on('#btn-sound', 'click', () => {
   save.music = nowOn; save.sfx = nowOn; applySettings(); refreshTitle(); sfx.click();
 });
 document.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.addEventListener('click', () => {
-  save.mode = b.dataset.mode as ModeKey; // data-mode is 'elf' | 'santa' in index.html writeSave(save); syncMode(); sfx.click();
+  save.mode = b.dataset.mode as ModeKey; // data-mode is 'elf' | 'santa' in index.html
+  writeSave(save); syncMode(); sfx.click();
 }));
 document.querySelectorAll<HTMLElement>('.switch-row').forEach((b) => b.addEventListener('click', () => {
   const k = settingOf(b); save[k] = !save[k]; applySettings(); syncSettings(); sfx.click();
@@ -354,4 +429,4 @@ show('title');
 requestAnimationFrame((t) => { last = t; frame(t); });
 
 // Expose a tiny hook for automated tests / debugging.
-window.__santa = { get state() { return state; }, get game() { return game; } };
+window.__santa = { get state() { return state; }, get game() { return game; }, start: (i: number) => startLevel(i) };

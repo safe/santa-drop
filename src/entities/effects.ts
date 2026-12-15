@@ -114,3 +114,19 @@ export function drawSnow(ctx: CanvasRenderingContext2D, flakes: readonly Snowfla
   }
   ctx.globalAlpha = 1;
 }
+
+// Turbo speed lines: fast streaks rushing past (screen space). k fades them in/out (0..1).
+export function drawSpeedLines(ctx: CanvasRenderingContext2D, W: number, time: number, k: number, theme: Theme): void {
+  if (k <= 0) return;
+  ctx.strokeStyle = theme.speedLine; ctx.lineCap = 'round';
+  for (let i = 0; i < 14; i++) {
+    const len = 50 + (i % 4) * 26;
+    const span = W + len + 40;
+    const x = W - ((((time * (900 + (i % 3) * 260) + i * 197) % span) + span) % span) + len;
+    const y = 40 + ((i * 71) % 260);
+    ctx.globalAlpha = k * (0.35 + (i % 3) * 0.2);
+    ctx.lineWidth = 1.5 + (i % 2);
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + len, y); ctx.stroke();
+  }
+  ctx.globalAlpha = 1; ctx.lineCap = 'butt';
+}

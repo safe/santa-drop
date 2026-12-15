@@ -74,6 +74,10 @@ export const sfx = {
   miss: () => tone(140, 0.2, { type: 'sine', slide: -70, vol: 0.25 }),
   penalty: () => { tone(160, 0.18, { type: 'sawtooth', vol: 0.15 }); tone(120, 0.22, { type: 'sawtooth', vol: 0.15, delay: 0.1 }); },
   bonk: () => tone(90, 0.12, { type: 'square', vol: 0.15 }),
+  powerUp: () => [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.14, { type: 'sine', vol: 0.22, delay: i * 0.045 })),
+  flap: () => { tone(1400, 0.05, { type: 'triangle', slide: 500, vol: 0.12 }); tone(1100, 0.06, { type: 'triangle', slide: 400, vol: 0.12, delay: 0.07 }); },
+  stun: () => { tone(300, 0.35, { type: 'square', slide: -220, vol: 0.14 }); tone(900, 0.12, { type: 'triangle', vol: 0.12, delay: 0.1 }); },
+  warn: () => { tone(880, 0.08, { type: 'square', vol: 0.08 }); tone(880, 0.08, { type: 'square', vol: 0.08, delay: 0.16 }); },
   fanfare: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.25, { type: 'triangle', delay: i * 0.12 })),
 };
 

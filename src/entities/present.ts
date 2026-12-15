@@ -6,7 +6,7 @@ export const PRESENT_R = 8;     // collision half-size
 export const GRAVITY = 620;     // units/s^2
 
 export function createPresent(x: number, y: number, vx: number, vy: number, kind: PresentKind, color: string): Present {
-  return { x, y, prevX: x, prevY: y, vx, vy, kind, color, rot: 0, vr: (Math.random() - 0.5) * 6, alive: true };
+  return { x, y, prevX: x, prevY: y, vx, vy, kind, color, rot: 0, vr: (Math.random() - 0.5) * 6, alive: true, boost: false, extra: false };
 }
 
 // One physics step; shared by the real projectiles and the Elf aim-guide prediction.

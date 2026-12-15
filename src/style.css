@@ -99,6 +99,36 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 }
 #wind-arrow { transition: transform 0.3s; }
 
+/* active power-up chips (under the score) */
+.hud-powers { position: absolute; left: var(--gl); top: calc(56px + var(--gt)); display: flex; gap: 6px; }
+.power-chip {
+  --c: var(--gold);
+  display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 2px; border-radius: 16px; background: var(--panel);
+  box-shadow: 0 3px 0 var(--panel-shadow); font-weight: 800; font-size: 13px; color: var(--text); white-space: nowrap;
+}
+.power-chip.pop { animation: bump 0.25s ease-out; }
+.power-chip[data-kind="nose"] { --c: #ff4b5c; }
+.power-chip[data-kind="magnet"] { --c: var(--red); }
+.power-chip[data-kind="sack"] { --c: #2d8a65; }
+.power-chip .ring { position: relative; width: 28px; height: 28px; flex: none; }
+.power-chip .ring svg { position: absolute; inset: 0; }
+.power-chip .ring .track { stroke: var(--night); }
+.power-chip .ring .fill { stroke: var(--c); transition: stroke-dashoffset 0.1s linear; }
+.power-chip.low .ring .fill { animation: blink 0.4s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0.3; } }
+.toast {
+  position: absolute; left: 50%; top: calc(68px + var(--gt)); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px 0 8px; border-radius: 19px;
+  background: var(--text); color: var(--night); box-shadow: 0 4px 0 var(--cream-shadow);
+  font-weight: 800; font-size: 15px; white-space: nowrap; animation: toast 2.8s ease-out both;
+}
+.toast .icon { width: 28px; height: 28px; border-radius: 14px; background: var(--night); display: grid; place-items: center; }
+@keyframes toast {
+  0% { opacity: 0; transform: translate(-50%, -10px) scale(0.9); }
+  8%, 85% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -6px); }
+}
+
 /* altitude drag strip: sits fully above the snow line (snow starts ~86% down) */
 .drag-strip {
   position: absolute; left: var(--gl); top: 31%; height: 48%; width: 48px; border-radius: 24px;
@@ -259,7 +289,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
   border-radius: 20px; background: var(--panel); box-shadow: 0 5px 0 var(--panel-shadow); font-variant-numeric: tabular-nums;
 }
 .breakdown h2 { margin: 0 0 4px; font-weight: 800; font-size: 13px; letter-spacing: 1px; color: var(--muted); }
-.brow { display: flex; align-items: center; height: 28px; border-bottom: 1px solid var(--line); font-size: 15px; }
+.brow { display: flex; align-items: center; height: 24.5px; border-bottom: 1px solid var(--line); font-size: 15px; }
 .brow b { font-weight: 800; }
 .brow .detail { margin-left: 8px; font-weight: 600; color: var(--muted); }
 .brow .val { margin-left: auto; font-weight: 800; }

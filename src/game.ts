@@ -1,19 +1,23 @@
 // Core gameplay: one Game instance = one run of one level (or the attract-mode demo behind menus).
 // update(dt) is called at a fixed timestep; render(ctx, alpha) interpolates between the last two steps.
-import { MODES, SCORING } from './levels';
+import { HAZARDS, MODES, POWERS, SCORING } from './levels';
 import { themeFor } from './theme';
-import { mulberry32, lerp, clamp, type Rng } from './util';
-import { createSleigh, drawSleigh, DROP_POINT, SLEIGH_SCALE } from './entities/sleigh';
+import { mulberry32, lerp, clamp, rand, type Rng } from './util';
+import { createSleigh, drawSleigh, noseWorld, sleighBoxes, DROP_POINT, SLEIGH_SCALE } from './entities/sleigh';
 import { generateHouses, drawHouse, drawDecor, roofY, topInRange } from './entities/house';
 import { createPresent, stepPresent, drawPresent, PRESENT_R } from './entities/present';
 import { spawnBurst, spawnRays, updateParticles, drawParticles, spawnText, updateTexts, drawTexts,
-  createSnow, updateSnow, drawSnow, drawWindStreaks } from './entities/effects';
+  createSnow, updateSnow, drawSnow, drawWindStreaks, drawSpeedLines } from './entities/effects';
+import { drawPowerUp, generatePowerUps, powerUpColor, skyCeiling, POWERUP_R } from './entities/powerup';
+import { createFlock, createPlane, drawFlock, drawPlane, drawPlaneWarning, scatterFlock, updateFlock, BIRD_R, PLANE_H, PLANE_W }
+  from './entities/hazard';
+import { drawFog, drawSpotlights, type Light } from './entities/fog';
 import { createBackdrop, drawBackdrop, drawGround, type Backdrop } from './entities/backdrop';
 import { sfx, vibrate } from './audio';
 import type { Input } from './input';
 import type {
-  Ballistic, Decor, FloatText, House, LevelData, LevelResult, ModeConfig, ModeKey, Moon, Particle, Present, PresentKind,
-  RunStats, Sleigh, Snowflake, Theme,
+  ActivePowers, Ballistic, Decor, FloatText, Flock, House, LevelData, LevelResult, ModeConfig, ModeKey, Moon, Particle, Plane,
+  PowerUp, PowerUpKind, Present, PresentKind, RunStats, Sleigh, Snowflake, Theme,
 } from './types';
 
 export interface GameOptions {
@@ -24,6 +28,8 @@ export interface GameOptions {
   input?: Input | null;
   demo?: boolean;
   onEnd?: ((result: LevelResult) => void) | null;
+  /** Called whenever a power-up is collected (main.ts shows the one-time intro toast). */
+  onPowerUp?: ((kind: PowerUpKind) => void) | null;
 }
 
 type LandType = 'perfect' | 'chimney' | 'roof' | 'ground';
@@ -35,6 +41,16 @@ const MIN_Y = 70, MAX_Y = GROUND_Y - 60;
 const DROP_COOLDOWN = 0.35;
 const NIGHT_START_MIN = 22 * 60;    // 10:00 PM
 const NIGHT_LENGTH_MIN = 8 * 60;    // ... until 6:00 AM
+const POWERUP_Y: readonly [number, number] = [95, 215];   // height band pickups float in
+const BIRD_Y: readonly [number, number] = [95, 230];
+const PLANE_Y: readonly [number, number] = [80, 100];     // planes cross high
+
+interface Box { x0: number; y0: number; x1: number; y1: number }
+const hitsCircle = (b: Box, x: number, y: number, r: number): boolean =>
+  Math.hypot(x - clamp(x, b.x0, b.x1), y - clamp(y, b.y0, b.y1)) <= r;
+const hitsBox = (a: Box, b: Box): boolean => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+/** Bubble height including its gentle bob (shared by drawing and pickup tests). */
+const bobY = (p: PowerUp, time: number): number => p.y + Math.sin(time * 2.4 + p.ph) * 5;
 // Sleigh hull segments (relative x range + lowest point) used to hop over tall buildings.
 const HULL = [
   { x0: -14 * SLEIGH_SCALE, x1: 94 * SLEIGH_SCALE, bottom: 36 * SLEIGH_SCALE },  // sleigh
@@ -50,6 +66,7 @@ export class Game {
   readonly input: Input | null;
   readonly demo: boolean;
   readonly onEnd: ((result: LevelResult) => void) | null;
+  readonly onPowerUp: ((kind: PowerUpKind) => void) | null;
   readonly theme: Theme;
   W: number;
   readonly sleighScreenX: number;
@@ -64,7 +81,15 @@ export class Game {
   readonly particles: Particle[];
   readonly texts: FloatText[];
   readonly snow: Snowflake[];
+  readonly powerUps: PowerUp[];
+  readonly powers: ActivePowers;
+  flocks: Flock[];
+  planes: Plane[];
+  birdTimer: number; planeTimer: number;
+  readonly hazardRng: Rng;
   time: number;
+  /** Seconds of night elapsed (drives the clock; Hot cocoa winds it back). */
+  night: number;
   score: number;
   combo: number;
   coal: boolean;
@@ -76,7 +101,8 @@ export class Game {
   readonly rng: Rng;
   readonly stats: RunStats;
 
-  constructor({ level, levelIndex = 0, mode = 'elf', aimGuide = true, input = null, demo = false, onEnd = null }: GameOptions) {
+  constructor({ level, levelIndex = 0, mode = 'elf', aimGuide = true, input = null, demo = false, onEnd = null, onPowerUp = null }:
+    GameOptions) {
     this.level = level;
     this.levelIndex = levelIndex;
     this.modeKey = mode;
@@ -85,6 +111,7 @@ export class Game {
     this.input = input;
     this.demo = demo;
     this.onEnd = onEnd;
+    this.onPowerUp = onPowerUp;
     this.theme = themeFor(level);
     this.W = 844;
     this.sleighScreenX = demo ? 0.56 : 0.22;   // fraction of view width
@@ -92,7 +119,8 @@ export class Game {
 
     const duration = demo ? 100000 : level.duration;
     this.duration = duration;
-    this.length = level.speed * Math.min(duration, 3000) + 1500;
+    // extra runway past dawn covers Turbo bursts and Hot cocoa time
+    this.length = level.speed * Math.min(duration, 3000) + 3000;
     const gen = generateHouses(level, mulberry32(level.seed), this.length, GROUND_Y, this.mode.chimneyW, this.theme);
     this.houses = gen.houses;
     this.decor = gen.decor;
@@ -104,7 +132,17 @@ export class Game {
     this.texts = [];
     this.snow = createSnow(70);
 
+    this.powerUps = demo ? [] : generatePowerUps(level, mulberry32(level.seed ^ 0x51ed), this.houses, this.length, this.sleigh.x,
+      POWERS.first, POWERS.gap, POWERUP_Y[0], POWERUP_Y[1], GROUND_Y);
+    this.powers = { nose: 0, turbo: 0, magnet: 0, sack: 0 };
+    this.flocks = [];
+    this.planes = [];
+    this.hazardRng = mulberry32(level.seed ^ 0x2b1d);
+    this.birdTimer = HAZARDS.birdFirst * (this.mode.penalties ? 1 : HAZARDS.elfBirdGapMult);
+    this.planeTimer = HAZARDS.planeFirst;
+
     this.time = 0;
+    this.night = 0;
     this.score = 0;
     this.combo = 0;
     this.coal = false;
@@ -116,12 +154,17 @@ export class Game {
     this.ended = false; this.finished = false; this.endTimer = 0;
     this.rng = mulberry32(level.seed ^ 0x9e37);
     this.stats = { dropped: 0, chimneys: 0, perfects: 0, roofs: 0, misses: 0, coal: 0, penalties: 0,
-      penaltyPts: 0, bestCombo: 0, chimneyPts: 0, perfectPts: 0, comboPts: 0, coalPts: 0, roofPts: 0 };
+      penaltyPts: 0, bestCombo: 0, chimneyPts: 0, perfectPts: 0, comboPts: 0, coalPts: 0, roofPts: 0, powerUps: 0, boostPts: 0 };
   }
 
   resize(W: number): void { this.W = W; }
 
-  get nightFrac(): number { return clamp(this.time / this.duration, 0, 1); }
+  get nightFrac(): number { return clamp(this.night / this.duration, 0, 1); }
+
+  /** Current scroll speed (Turbo speeds it up). */
+  get speed(): number { return this.level.speed * (this.powers.turbo > 0 ? POWERS.turboSpeed : 1); }
+
+  get camX(): number { return this.sleigh.x - this.W * this.sleighScreenX; }
 
   clockText(): string {
     const m = Math.floor(NIGHT_START_MIN + this.nightFrac * NIGHT_LENGTH_MIN);
@@ -143,21 +186,26 @@ export class Game {
   // ---------------------------------------------------------------- update
   update(dt: number): void {
     this.time += dt;
-    const s = this.sleigh, L = this.level;
+    if (!this.demo && !this.ended) this.night += dt;
+    const s = this.sleigh, L = this.level, P = this.powers;
     s.prevX = s.x; s.prevY = s.y;
     for (const p of this.presents) { p.prevX = p.x; p.prevY = p.y; }
+    P.nose = Math.max(0, P.nose - dt); P.turbo = Math.max(0, P.turbo - dt); P.magnet = Math.max(0, P.magnet - dt);
+    s.wobble = Math.max(0, s.wobble - dt); s.stun = Math.max(0, s.stun - dt);
 
     // altitude: relative drag + keys move a target; the sleigh eases toward it (smoothing)
     if (this.demo) {
       s.targetY = 150 + Math.sin(this.time * 0.7) * 14;
     } else if (this.input && !this.ended) {
-      s.targetY += this.input.consumeDrag() * 1.35 + this.input.axis * 260 * dt;
+      const drag = this.input.consumeDrag();
+      if (s.stun > 0) s.targetY += 18 * dt;  // stunned: no steering, drift down a touch
+      else s.targetY += drag * 1.35 + this.input.axis * 260 * dt;
     }
     s.targetY = clamp(s.targetY, MIN_Y, MAX_Y);
     const ny = s.y + (s.targetY - s.y) * (1 - Math.exp(-12 * dt));
     s.vy = (ny - s.y) / dt;
     s.y = ny;
-    s.x += L.speed * dt;
+    s.x += this.speed * dt;
 
     // tall buildings: the sleigh hops over them (bonk!)
     s.bonkTimer -= dt;
@@ -173,8 +221,12 @@ export class Game {
     if (lift > 0) {
       s.y -= lift; s.targetY = Math.min(s.targetY, s.y);
       if (s.bonkTimer <= 0 && !this.demo && lift > 1.5) {
-        s.bonkTimer = 0.8; this.shake = Math.max(this.shake, 0.5); sfx.bonk(); vibrate(30);
-        spawnText(this.texts, s.x + 60, s.y - 40, 'Bonk!', this.theme.muted, 18);
+        s.bonkTimer = 0.8;
+        if (L.sideStun && this.mode.penalties) this.stunHit(HAZARDS.sideStun, 'Ouch!');  // tall city walls hurt in Santa mode
+        else {
+          this.shake = Math.max(this.shake, 0.5); sfx.bonk(); vibrate(30);
+          spawnText(this.texts, s.x + 60, s.y - 40, 'Bonk!', this.theme.muted, 18);
+        }
       }
     }
 
@@ -192,24 +244,27 @@ export class Game {
     this.cooldown = Math.max(0, this.cooldown - dt);
     if (this.input && !this.demo) {
       const n = this.input.consumeDrops();
-      if (n > 0 && this.cooldown <= 0 && !this.ended) this.drop();
+      if (n > 0 && this.cooldown <= 0 && !this.ended && s.stun <= 0) this.drop();
     }
 
     // projectiles
     for (const p of this.presents) {
       p.rot += p.vr * dt;
       stepPresent(p, dt, this.wind);
+      if (P.magnet > 0) this.magnetPull(p, dt);
       this.collide(p);
     }
+
+    if (!this.demo) { this.updatePowerUps(); this.updateHazards(dt); }
     this.presents = this.presents.filter((p) => p.alive);
 
     updateParticles(this.particles, dt);
     updateTexts(this.texts, dt);
-    updateSnow(this.snow, dt, this.W, VIEW_H, L.speed, this.wind);
+    updateSnow(this.snow, dt, this.W, VIEW_H, this.speed, this.wind);
     this.shake = Math.max(0, this.shake - dt * 2.5);
 
     // night clock -> dawn ends the level once all presents have landed
-    if (!this.demo && !this.ended && this.time >= this.duration) {
+    if (!this.demo && !this.ended && this.night >= this.duration) {
       this.ended = true;
       spawnText(this.texts, s.x + this.W * 0.3, 150, 'Dawn!', this.theme.gold, 40, 'TIME TO HEAD HOME');
     }
@@ -224,7 +279,7 @@ export class Game {
 
   dropOrigin(): Ballistic {
     const s = this.sleigh;
-    return { x: s.x + DROP_POINT.x, y: s.y + DROP_POINT.y, vx: this.level.speed, vy: clamp(s.vy * 0.5, -150, 150) };
+    return { x: s.x + DROP_POINT.x, y: s.y + DROP_POINT.y, vx: this.speed, vy: clamp(s.vy * 0.5, -150, 150) };
   }
 
   drop(): void {
@@ -234,11 +289,164 @@ export class Game {
       kind = 'coal';
       if (--this.coalLeft <= 0) this.coal = false;
     }
-    const color = this.theme.presents[this.stats.dropped % this.theme.presents.length]!;
     const o = this.dropOrigin();
-    this.presents.push(createPresent(o.x, o.y, o.vx, o.vy, kind, color));
-    this.stats.dropped++;
+    // Sack of plenty: presents (not coal) come out three at a time in a small spread
+    const spread = kind === 'present' && this.powers.sack > 0 ? [0, -42, 42] : [0];
+    if (spread.length > 1) this.powers.sack--;
+    spread.forEach((dvx, i) => {
+      const color = this.theme.presents[this.stats.dropped % this.theme.presents.length]!;
+      const p = createPresent(o.x, o.y, o.vx + dvx, o.vy - (i ? 40 : 0), kind, color);
+      p.boost = this.powers.turbo > 0;
+      p.extra = i > 0;
+      this.presents.push(p);
+      this.stats.dropped++;
+    });
     sfx.drop();
+  }
+
+  // Present magnet: nudge a falling present sideways toward the nearest suitable chimney below it.
+  magnetPull(p: Present, dt: number): void {
+    let best: House | null = null, bestD = 150;
+    for (const h of this.houses) {
+      if (h.chimX - p.x > bestD) break;
+      const d = Math.abs(h.chimX - p.x);
+      if (d >= bestD || h.delivered || h.chimTop < p.y + 6) continue;
+      if (h.kind !== (p.kind === 'coal' ? 'naughty' : 'nice')) continue;
+      best = h; bestD = d;
+    }
+    if (best) p.x += clamp((best.chimX - p.x) * 3, -90, 90) * dt;
+  }
+
+  // ---------------------------------------------------------------- power-ups
+  updatePowerUps(): void {
+    if (this.ended) return;
+    const s = this.sleigh, boxes = sleighBoxes(s.x, s.y);
+    for (const p of this.powerUps) {
+      if (p.taken) continue;
+      if (p.x > s.x + 260) break;
+      if (p.x < s.x - 60) continue;
+      const y = bobY(p, this.time);
+      if (boxes.some((b) => hitsCircle(b, p.x, y, POWERUP_R))) { p.taken = true; this.collect(p.kind, p.x, y); }
+    }
+  }
+
+  collect(kind: PowerUpKind, x: number, y: number): void {
+    const T = this.theme, P = this.powers;
+    this.stats.powerUps++;
+    const label: Record<PowerUpKind, [string, string]> = {
+      nose: ['Glowing nose!', 'CHIMNEYS LIGHT UP'], turbo: ['Turbo!', 'POINTS x1.5'], magnet: ['Magnet!', 'PRESENTS DRIFT IN'],
+      sack: ['Sack of plenty!', 'NEXT 3 DROPS x3'], cocoa: ['+15 min', 'HOT COCOA · DAWN DELAYED'],
+    };
+    switch (kind) {
+      case 'nose': P.nose = POWERS.nose; break;
+      case 'turbo': P.turbo = POWERS.turbo; break;
+      case 'magnet': P.magnet = POWERS.magnet; break;
+      case 'sack': P.sack = POWERS.sackDrops; break;
+      case 'cocoa': this.night = Math.max(0, this.night - (this.duration * POWERS.cocoaMinutes) / NIGHT_LENGTH_MIN); break;
+    }
+    const [text, sub] = label[kind];
+    const color = powerUpColor(kind, T);
+    spawnText(this.texts, x + 20, y - 34, text, kind === 'cocoa' ? T.gold : T.text, 24, sub);
+    spawnBurst(this.particles, x, y, [color, T.gold, T.snow], 20, 170);
+    spawnRays(this.particles, x, y, T.gold, 8);
+    sfx.powerUp(); vibrate([10, 30, 10]);
+    if (this.onPowerUp) this.onPowerUp(kind);
+  }
+
+  /** Debug/test hook: float a power-up right in the sleigh's path. */
+  spawnPowerUp(kind: PowerUpKind): void {
+    const s = this.sleigh, x = s.x + 230;
+    const y = Math.min(s.y - 6, skyCeiling(this.houses, x, GROUND_Y) - POWERUP_R - 4);
+    const i = this.powerUps.findIndex((p) => p.x > x);
+    const p: PowerUp = { x, y, kind, ph: -this.time * 2.4, taken: false };  // ph cancels the bob at spawn
+    this.powerUps.splice(i < 0 ? this.powerUps.length : i, 0, p);
+  }
+
+  // ---------------------------------------------------------------- hazards
+  updateHazards(dt: number): void {
+    const s = this.sleigh, santa = this.mode.penalties, rng = this.hazardRng, L = this.level;
+    if (!this.ended) {
+      this.birdTimer -= dt;
+      if (this.birdTimer <= 0) {
+        this.birdTimer = rand(rng, L.birdGap[0], L.birdGap[1]) * (santa ? 1 : HAZARDS.elfBirdGapMult);
+        this.spawnBirds(rand(rng, BIRD_Y[0], BIRD_Y[1]), this.camX + this.W + 30);
+      }
+      if (santa && L.planes) {
+        this.planeTimer -= dt;
+        if (this.planeTimer <= 0) {
+          this.planeTimer = rand(rng, HAZARDS.planeGap[0], HAZARDS.planeGap[1]);
+          this.spawnPlane(rand(rng, PLANE_Y[0], PLANE_Y[1]));
+        }
+      }
+    }
+    const boxes = sleighBoxes(s.x, s.y), camX = this.camX;
+    for (const f of this.flocks) {
+      updateFlock(f, dt, this.time);
+      if (f.hit || this.ended) continue;
+      for (const b of f.birds) {
+        if (boxes.some((bx) => hitsCircle(bx, b.x, b.y, BIRD_R))) { this.birdHit(f, b.x, b.y); break; }
+      }
+    }
+    this.flocks = this.flocks.filter((f) => f.birds.some((b) => b.x > camX - 60 && b.y > -40));
+    for (const p of this.planes) {
+      if (p.warn > 0) {
+        p.warn -= dt;
+        if (p.warn <= 0) { p.live = true; p.x = this.camX + this.W + PLANE_W * 0.5 + 10; }
+        continue;
+      }
+      p.x += p.vx * dt;
+      const box: Box = { x0: p.x - PLANE_W * 0.5, y0: p.y - PLANE_H * 0.5, x1: p.x + PLANE_W * 0.9, y1: p.y + PLANE_H * 0.6 };
+      if (!p.hit && !this.ended && boxes.some((b) => hitsBox(b, box))) {
+        p.hit = true;
+        if (santa) this.stunHit(HAZARDS.planeStun, 'Whoa!');
+        else this.bump(p.x, p.y);
+      }
+    }
+    this.planes = this.planes.filter((p) => !p.live || p.x + PLANE_W > camX - 40);
+  }
+
+  /** Debug/test hook (also used by the spawner): a flock entering at world x (default: just ahead of the sleigh). */
+  spawnBirds(y = this.sleigh.y - 8, x = this.sleigh.x + 300): void {
+    const speedMult = this.mode.penalties ? 1 : HAZARDS.elfBirdSpeedMult;
+    const speed = rand(this.hazardRng, HAZARDS.birdSpeed[0], HAZARDS.birdSpeed[1]) * speedMult;
+    this.flocks.push(createFlock(this.hazardRng, x, y, speed));
+  }
+
+  /** Debug/test hook (also used by the spawner): warn, then send a plane across at height y. */
+  spawnPlane(y = this.sleigh.y - 10): void {
+    this.planes.push(createPlane(0, y, HAZARDS.planeSpeed, HAZARDS.planeWarn));
+    sfx.warn();
+  }
+
+  birdHit(f: Flock, x: number, y: number): void {
+    const T = this.theme, s = this.sleigh;
+    scatterFlock(f, this.hazardRng);
+    spawnBurst(this.particles, x, y, [T.bird, T.birdWing, T.snow], 12, 120);
+    sfx.flap();
+    if (!this.mode.penalties) { this.bump(x, y); return; }
+    s.wobble = HAZARDS.wobble; s.targetY += 10;
+    const lost = this.combo > 0;
+    this.combo = 0;
+    spawnText(this.texts, s.x + 60, s.y - 44, 'Flap!', T.bad, 22, lost ? 'COMBO LOST' : '');
+    this.shake = Math.max(this.shake, 0.45); vibrate(40);
+  }
+
+  /** Elf-mode hazard contact: a harmless bump. */
+  bump(x: number, y: number): void {
+    const s = this.sleigh;
+    s.wobble = Math.max(s.wobble, HAZARDS.elfWobble); s.targetY += 6;
+    spawnText(this.texts, x, y - 30, 'Bump!', this.theme.muted, 18);
+    this.shake = Math.max(this.shake, 0.25); sfx.bonk();
+  }
+
+  /** Santa-mode crash: stunned (no steering/dropping), combo reset. */
+  stunHit(dur: number, label: string): void {
+    const T = this.theme, s = this.sleigh;
+    s.stun = Math.max(s.stun, dur); s.wobble = Math.max(s.wobble, dur * 0.6);
+    this.combo = 0;
+    spawnText(this.texts, s.x + 60, s.y - 46, label, T.bad, 24, 'STUNNED');
+    spawnBurst(this.particles, s.x + 40, s.y - 20, [T.gold, T.snow], 12, 140);
+    this.shake = Math.max(this.shake, 0.7); sfx.stun(); vibrate([40, 30, 40]);
   }
 
   // Swept collision against chimney openings, chimney sides, roofs, then ground.
@@ -274,8 +482,19 @@ export class Game {
       spawnBurst(this.particles, p.x, p.y, [T.muted, T.snow], 8, 90);
     };
 
+    // Turbo: x1.5 on positive points; the extra is tracked separately so the breakdown adds up
+    const boosted = (pts: number): number => {
+      if (!p.boost) return add(pts);
+      const total = Math.round(pts * SCORING.turboMult);
+      add(total); st.boostPts += total - pts;
+      return pts;
+    };
+    const boostTag = p.boost ? ' · TURBO' : '';
+    const shown = (pts: number): number => (p.boost ? Math.round(pts * SCORING.turboMult) : pts);
+
     if (type === 'ground') {
-      st.misses++; this.combo = 0;
+      st.misses++;
+      if (!p.extra) this.combo = 0;   // Sack-of-plenty extras don't break the combo
       text('Miss', T.neutral, 18); sfx.miss();
       spawnBurst(this.particles, p.x, GROUND_Y - 2, [T.snow, T.snowShade], 10, 110);
       return;
@@ -284,8 +503,9 @@ export class Game {
     if (h.kind === 'awake') return penalty(SCORING.awakePenalty, 'WOKE THEM UP!');
 
     if (type === 'roof') {
-      st.roofs++; this.combo = 0;
-      st.roofPts += add(SCORING.roof); text(`+${SCORING.roof}`, T.muted, 18, 'ROOF'); sfx.roof();
+      st.roofs++;
+      if (!p.extra) this.combo = 0;
+      st.roofPts += boosted(SCORING.roof); text(`+${shown(SCORING.roof)}`, T.muted, 18, 'ROOF' + boostTag); sfx.roof();
       spawnBurst(this.particles, p.x, p.y, [T.snow, p.kind === 'coal' ? T.coal : p.color], 10, 120);
       this.shake = Math.max(this.shake, 0.15);
       return;
@@ -303,13 +523,13 @@ export class Game {
     const basePts = type === 'perfect' ? SCORING.perfect : SCORING.chimney;
     const bonus = coal ? SCORING.coalBonus : 0;
     const pts = (basePts + bonus) * mult;
-    add(pts);
+    boosted(pts);
     if (type === 'perfect') { st.perfects++; st.perfectPts += basePts; } else { st.chimneys++; st.chimneyPts += basePts; }
     if (coal) { st.coal++; st.coalPts += bonus; }
     st.comboPts += pts - basePts - bonus;
     h.delivered = true;
-    const sub = (type === 'perfect' ? 'PERFECT' : coal ? 'COAL!' : 'CHIMNEY') + (mult > 1 ? ` x${mult}` : '');
-    text(`+${pts}`, T.gold, type === 'perfect' ? 28 : 24, sub);
+    const sub = (type === 'perfect' ? 'PERFECT' : coal ? 'COAL!' : 'CHIMNEY') + (mult > 1 ? ` x${mult}` : '') + boostTag;
+    text(`+${shown(pts)}`, T.gold, type === 'perfect' ? 28 : 24, sub);
     (type === 'perfect' ? sfx.perfect : sfx.chimney)(mult);
     vibrate(type === 'perfect' ? [15, 40, 15] : 15);
     spawnRays(this.particles, h.chimX, h.chimTop - 4, T.gold, type === 'perfect' ? 7 : 5);
@@ -346,6 +566,14 @@ export class Game {
     const T = this.theme, W = this.W, s = this.sleigh;
     const sx = lerp(s.prevX, s.x, alpha), sy = lerp(s.prevY, s.y, alpha);
     const camX = sx - W * this.sleighScreenX;
+    const P = this.powers;
+    const tilt = clamp(s.vy * 0.0012, -0.22, 0.22)
+      + (s.wobble > 0 ? Math.sin(this.time * 26) * 0.16 * Math.min(1, s.wobble * 2) : 0);
+    const nose = noseWorld(sx, sy, tilt);
+    const noseK = Math.min(1, P.nose * 2);
+    // chimneys the spotlight picks out: the next few suitable ones ahead of the drop point
+    const targets = noseK > 0 ? this.houses.filter((h) => !h.delivered && h.kind === (this.coal ? 'naughty' : 'nice')
+      && h.chimX > sx + DROP_POINT.x + 10 && h.chimX < camX + W - 10).slice(0, 4) : [];
     const shk = this.shake * this.shake * 10;
     const ox = (Math.random() - 0.5) * shk, oy = (Math.random() - 0.5) * shk;
 
@@ -366,9 +594,27 @@ export class Game {
 
     drawGround(ctx, camX, W, VIEW_H + 20, GROUND_Y, T);
 
+    // fog (later levels); the glowing nose punches light through it around the nose and the chimneys ahead
+    if (this.level.fog > 0 && !this.demo) {
+      const lights: Light[] = [];
+      if (noseK > 0) {
+        lights.push({ x: nose.x - camX, y: nose.y, r: 80 * noseK });
+        for (const h of targets) lights.push({ x: h.chimX - camX, y: h.chimTop + 6, r: 85 * noseK });
+      }
+      drawFog(ctx, W, VIEW_H, camX, this.time, this.level.fog, lights, T);
+    }
+
     // world layer 2: aim guide, projectiles, sleigh, effects
     ctx.save();
     ctx.translate(-camX, 0);
+    drawSpotlights(ctx, targets, nose, noseK, this.time, T);
+    for (const p of this.powerUps) {
+      if (p.taken || p.x < camX - 40) continue;
+      if (p.x > camX + W + 40) break;
+      drawPowerUp(ctx, p, this.time, T);
+    }
+    for (const f of this.flocks) drawFlock(ctx, f, this.time, T);
+    for (const p of this.planes) if (p.live) drawPlane(ctx, p, this.time, T);
     if (this.showAim && !this.ended) {
       const { pts, land } = this.predict();
       ctx.strokeStyle = T.aim; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
@@ -382,10 +628,13 @@ export class Game {
     }
 
     for (const p of this.presents) drawPresent(ctx, lerp(p.prevX, p.x, alpha), lerp(p.prevY, p.y, alpha), p.rot, p, T);
-    drawSleigh(ctx, sx, sy, clamp(s.vy * 0.0012, -0.22, 0.22), this.time, T);
+    drawSleigh(ctx, sx, sy, tilt, this.time, T, { nose: noseK, stun: s.stun });
     drawParticles(ctx, this.particles);
     drawTexts(ctx, this.texts, T);
     ctx.restore();
+
+    for (const p of this.planes) if (!p.live) drawPlaneWarning(ctx, W, p.y, p.warn, this.time, T);
+    drawSpeedLines(ctx, W, this.time, Math.min(1, P.turbo * 2), T);
 
     drawSnow(ctx, this.snow, W, VIEW_H, T);
     // dawn: warm the sky over the last stretch of the night

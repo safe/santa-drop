@@ -71,7 +71,7 @@ export interface PowerUp { x: number; y: number; kind: PowerUpKind; ph: number; 
 /** Remaining time (s) of each timed power-up, plus sack drops left. */
 export interface ActivePowers { nose: number; turbo: number; magnet: number; sack: number }
 
-export interface Bird { x: number; y: number; vx: number; ph: number }
+export interface Bird { x: number; y: number; vx: number; vy: number; ph: number }
 export interface Flock { birds: Bird[]; hit: boolean }
 /** warn > 0: only the edge chevron shows; then the plane flies in from the right edge. */
 export interface Plane { x: number; y: number; vx: number; warn: number; hit: boolean; live: boolean }
