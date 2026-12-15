@@ -22,6 +22,11 @@ export interface Theme {
   ribbon: string; coal: string; coalEdge: string; coalShine: string;
   cactus: string; candy: string; aim: string; aimTarget: string;
   good: string; bad: string; neutral: string;
+  bubble: string; bubbleEdge: string; bubbleGlow: string; spotlight: string; noseGlow: string;
+  fog: string; fogWisp: string; speedLine: string;
+  cocoa: string; mug: string; magnet: string; magnetTip: string;
+  bird: string; birdWing: string; beak: string;
+  plane: string; planeWindow: string; planeLightL: string; planeLightR: string; warn: string;
   fontTitle: string; fontUi: string;
 }
 
@@ -46,7 +51,30 @@ export interface LevelData {
   decor: DecorType;
   /** Per-level overrides merged over THEME. */
   palette?: Partial<Theme>;
+  /** Relative spawn weight of each power-up kind. */
+  powerUps: Readonly<Record<PowerUpKind, number>>;
+  /** Fog/dimming layer opacity (0 = none); the glowing nose cuts through it. */
+  fog: number;
+  /** Seconds between bird flocks (Santa mode; Elf mode stretches this). */
+  birdGap: Range;
+  /** Planes cross high (Santa mode). */
+  planes: boolean;
+  /** Hitting the side of a tall building stuns (Santa mode) instead of the gentle bump. */
+  sideStun: boolean;
 }
+
+export type PowerUpKind = 'nose' | 'turbo' | 'magnet' | 'sack' | 'cocoa';
+
+/** A floating gift-bubble pickup (world space). */
+export interface PowerUp { x: number; y: number; kind: PowerUpKind; ph: number; taken: boolean }
+
+/** Remaining time (s) of each timed power-up, plus sack drops left. */
+export interface ActivePowers { nose: number; turbo: number; magnet: number; sack: number }
+
+export interface Bird { x: number; y: number; vx: number; ph: number }
+export interface Flock { birds: Bird[]; hit: boolean }
+/** warn > 0: only the edge chevron shows; then the plane flies in from the right edge. */
+export interface Plane { x: number; y: number; vx: number; warn: number; hit: boolean; live: boolean }
 
 export interface ModeConfig { chimneyW: number; penalties: boolean; wind: boolean; aimGuide: boolean }
 
@@ -72,12 +100,20 @@ export interface Present {
   kind: PresentKind; color: string;
   rot: number; vr: number;
   alive: boolean;
+  /** Dropped during Turbo: points x1.5. */
+  boost: boolean;
+  /** Extra present from the Sack of plenty: missing with it doesn't break the combo. */
+  extra: boolean;
 }
 
 /** Point + velocity: what stepPresent() integrates (a Present, or a throwaway prediction). */
 export interface Ballistic { x: number; y: number; vx: number; vy: number }
 
-export interface Sleigh { x: number; y: number; prevX: number; prevY: number; targetY: number; vy: number; bonkTimer: number }
+export interface Sleigh {
+  x: number; y: number; prevX: number; prevY: number; targetY: number; vy: number; bonkTimer: number;
+  /** Seconds left of the bird-hit wobble / stun (no steering or dropping). */
+  wobble: number; stun: number;
+}
 
 export interface BurstParticle {
   ray?: false; x: number; y: number; vx: number; vy: number; life: number; max: number;
@@ -105,11 +141,15 @@ export interface SaveData extends Settings {
   unlocked: number;
   best: Record<string, BestScore>;
   seenHowTo: boolean;
+  /** Power-up kinds whose one-time intro toast has been shown. */
+  seenPowerUps: PowerUpKind[];
 }
 
 export interface RunStats {
   dropped: number; chimneys: number; perfects: number; roofs: number; misses: number; coal: number; penalties: number;
   penaltyPts: number; bestCombo: number; chimneyPts: number; perfectPts: number; comboPts: number; coalPts: number; roofPts: number;
+  /** Power-ups collected, and the extra points Turbo's x1.5 earned. */
+  powerUps: number; boostPts: number;
 }
 
 export interface LevelResult { levelIndex: number; score: number; stars: number; stats: RunStats; mode: ModeKey }

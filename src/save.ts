@@ -2,7 +2,7 @@
 import type { SaveData } from './types';
 
 const KEY = 'santaDrop.v1';
-const DEFAULTS: Omit<SaveData, 'best'> = {
+const DEFAULTS: Omit<SaveData, 'best' | 'seenPowerUps'> = {
   mode: 'elf', unlocked: 1,
   music: true, sfx: true, vibration: false, leftHanded: false, aimGuide: true, seenHowTo: false,
 };
@@ -10,9 +10,9 @@ const DEFAULTS: Omit<SaveData, 'best'> = {
 export function loadSave(): SaveData {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return Object.assign({}, DEFAULTS, { best: {} }, JSON.parse(raw) as Partial<SaveData>);
+    if (raw) return Object.assign({}, DEFAULTS, { best: {}, seenPowerUps: [] }, JSON.parse(raw) as Partial<SaveData>);
   } catch { /* ignore */ }
-  return Object.assign({}, DEFAULTS, { best: {} });
+  return Object.assign({}, DEFAULTS, { best: {}, seenPowerUps: [] });
 }
 
 export function writeSave(data: SaveData): void {
