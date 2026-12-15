@@ -61,6 +61,14 @@ export interface LevelData {
   planes: boolean;
   /** Hitting the side of a tall building stuns (Santa mode) instead of the gentle bump. */
   sideStun: boolean;
+  /**
+   * Elf mode: world y the sleigh flies at (fixed height, no steering). Must keep the runners well above the
+   * tallest possible chimney top on the level: GROUND_Y - houseH[1] - roofH[1] - 28 (flat roofs: - houseH[1] - 24),
+   * using elfHouseH when set.
+   */
+  elfHeight: number;
+  /** Elf mode: wall height range used instead of houseH (same layout, shorter buildings). */
+  elfHouseH?: Range;
 }
 
 export type PowerUpKind = 'nose' | 'turbo' | 'magnet' | 'sack' | 'cocoa';
@@ -140,7 +148,10 @@ export interface SaveData extends Settings {
   mode: ModeKey;
   unlocked: number;
   best: Record<string, BestScore>;
+  /** Has seen the How-to-play screen (any mode). */
   seenHowTo: boolean;
+  /** Has seen the Santa-mode version (with the steering step). Older saves: same as seenHowTo. */
+  seenHowToSanta: boolean;
   /** Power-up kinds whose one-time intro toast has been shown. */
   seenPowerUps: PowerUpKind[];
 }

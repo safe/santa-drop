@@ -112,8 +112,10 @@ function show(name: ScreenName | 'playing'): void {
 
 function latestLevel(): number { return Math.min(save.unlocked, LEVELS.length) - 1; }
 
+// How to play shows once, and once more (Santa version, with the steering step) the first time Santa mode is played.
+const needsHowto = (): boolean => (save.mode === 'santa' ? !save.seenHowToSanta : !save.seenHowTo);
 function requestLevel(i: number): void {
-  if (!save.seenHowTo) { pendingLevel = i; syncHowto(); show('howto'); return; }
+  if (needsHowto()) { pendingLevel = i; syncHowto(); show('howto'); return; }
   startLevel(i);
 }
 
@@ -122,6 +124,8 @@ function startLevel(i: number): void {
     onPowerUp: introducePowerUp });
   game.resize(viewW, viewH, portrait);
   input.reset();
+  input.tapToDrop = game.fixedHeight;
+  $('#hud').classList.toggle('fixed', game.fixedHeight);
   hudCache = {};
   $('#toast').classList.add('hidden');
   acc = 0;
@@ -317,8 +321,10 @@ function refreshTitle(): void {
   syncMode();
 }
 
+const MODE_HINTS: Record<ModeKey, string> = { elf: 'Fixed height, aim guide, no penalties', santa: 'Steer, wind, hazards' };
 function syncMode(): void {
   document.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === save.mode)));
+  document.querySelectorAll<HTMLElement>('.mode-hint').forEach((p) => { p.textContent = MODE_HINTS[save.mode]; });
 }
 
 // Small round icons for each stop on the route.
@@ -372,14 +378,22 @@ function applySettings(): void {
   $('#howto-side').textContent = save.leftHanded ? 'Use the right side.' : 'Use the left side.';
   writeSave(save);
 }
-function syncHowto(): void { $('#btn-aimguide').setAttribute('aria-pressed', String(save.aimGuide)); }
+function syncHowto(): void {
+  $('#btn-aimguide').setAttribute('aria-pressed', String(save.aimGuide));
+  $('#screen-howto').classList.toggle('elf', save.mode === 'elf');
+}
 
 // ------------------------------------------------------------------ wiring
 const on = (sel: string, ev: string, fn: (e: Event) => void): void => $(sel).addEventListener(ev, fn);
 on('#btn-play', 'click', () => { sfx.click(); requestLevel(latestLevel()); });
 on('#btn-levels', 'click', () => { sfx.click(); show('levels'); });
 on('#btn-levels-back', 'click', () => { sfx.click(); show('title'); });
-on('#btn-howto-ok', 'click', () => { sfx.click(); save.seenHowTo = true; writeSave(save); startLevel(pendingLevel); });
+on('#btn-howto-ok', 'click', () => {
+  sfx.click();
+  save.seenHowTo = true;
+  if (save.mode === 'santa') save.seenHowToSanta = true;
+  writeSave(save); startLevel(pendingLevel);
+});
 on('#btn-aimguide', 'click', () => { save.aimGuide = !save.aimGuide; syncHowto(); writeSave(save); sfx.click(); });
 on('#btn-sound', 'click', () => {
   const nowOn = !(save.music || save.sfx);

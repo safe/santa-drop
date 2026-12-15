@@ -29,13 +29,16 @@ npm run preview     # serve dist/ locally (also on your network) to check the pr
 
 ## Controls
 
-- Touch: drag on the left side of the screen to fly up/down; tap DROP (or the right side) to drop;
-  present/coal toggle next to DROP. Pause settings include a left-handed swap.
+- Elf mode (default, for kids): the sleigh flies by itself at a fixed height per level (`elfHeight` in `levels.ts`),
+  so the player only times the drop: tap DROP or anywhere on the screen. Power-ups float on the flight line and are
+  collected automatically; birds stay clear of it and never hit. Up/down drags and keys are ignored.
+- Santa mode, touch: drag on the left side of the screen to fly up/down; tap DROP (or the right side) to drop.
+- Present/coal toggle next to DROP. Pause settings include a left-handed swap (mirrors DROP and the toggle).
 - Portrait and landscape both work, and you can rotate mid-level. Landscape shows a 390-unit-tall slice of the world.
   Portrait shows a 440-unit-wide slice with extra sky above the town. It also runs the simulation at 0.72x pace,
   because less of the town is visible ahead. Arcs, scoring and level length are the same in game time.
   Rotating during a level pauses it, and Resume continues the same run in the new layout.
-- Keyboard: Arrow keys / W / S fly, Space drops, C toggles coal, P or Esc pauses. Mouse works too.
+- Keyboard: Arrow keys / W / S fly (Santa mode), Space drops, C toggles coal, P or Esc pauses. Mouse works too.
 
 ## Code layout
 

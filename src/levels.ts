@@ -11,6 +11,12 @@
 //   fog       : opacity of the fog/dimming layer (0 = clear night); the glowing nose cuts through it
 //   birdGap   : seconds between bird flocks in Santa mode (Elf mode spaces them out more)
 //   planes    : planes cross high in Santa mode; sideStun: tall-building side hits stun in Santa mode
+//   elfHeight : Elf mode flies at this fixed world y (smaller = higher; ground at 336). Chosen so the runners
+//               (sleigh y + 22, plus a 3-unit bob) clear the tallest possible chimney top by 18+ units, near the
+//               old default start height (140) for a readable fall, and low enough (>= 125) that Santa's hat stays
+//               under the landscape power-up chips
+//   elfHouseH : optional Elf-mode wall height range (same layout, just shorter buildings) where the Santa-mode
+//               range is too tall for that flight line
 import type { LevelData, ModeConfig, ModeKey } from './types';
 
 export const LEVELS: readonly LevelData[] = [
@@ -22,7 +28,7 @@ export const LEVELS: readonly LevelData[] = [
     stars: [2000, 5000, 9000],
     backdrop: 'hills', decor: 'pine',
     powerUps: { turbo: 3, sack: 3, magnet: 2, cocoa: 2, nose: 1 },
-    fog: 0, birdGap: [16, 22], planes: false, sideStun: false,
+    fog: 0, birdGap: [16, 22], planes: false, sideStun: false, elfHeight: 132,
   },
   {
     id: 'mountain', name: 'Mountain Pass', seed: 2412,
@@ -32,7 +38,7 @@ export const LEVELS: readonly LevelData[] = [
     stars: [2000, 5000, 9000],
     backdrop: 'mountains', decor: 'pine',
     powerUps: { nose: 4, turbo: 2, sack: 2, magnet: 2, cocoa: 2 },
-    fog: 0.5, birdGap: [12, 18], planes: false, sideStun: false,
+    fog: 0.5, birdGap: [12, 18], planes: false, sideStun: false, elfHeight: 128,
   },
   {
     id: 'city', name: 'Big City', seed: 3623,
@@ -42,7 +48,7 @@ export const LEVELS: readonly LevelData[] = [
     stars: [2500, 6000, 11000],
     backdrop: 'skyline', decor: 'none',
     powerUps: { turbo: 2, sack: 3, magnet: 3, cocoa: 2, nose: 1 },
-    fog: 0, birdGap: [12, 17], planes: true, sideStun: true,
+    fog: 0, birdGap: [12, 17], planes: true, sideStun: true, elfHeight: 128, elfHouseH: [100, 135],
   },
   {
     id: 'desert', name: 'Desert Town', seed: 4834,
@@ -54,7 +60,7 @@ export const LEVELS: readonly LevelData[] = [
     palette: { ground: '#e3c48f', hill: '#2a3466', hillFar: '#1f2a58', roof: '#f4e6c8',
       walls: [{ wall: '#b8764a', chimney: '#8a5a3c' }, { wall: '#c98d5a', chimney: '#9a6a3f' }, { wall: '#a8673f', chimney: '#7a4a2e' }] },
     powerUps: { magnet: 4, turbo: 2, sack: 2, cocoa: 2, nose: 1 },
-    fog: 0, birdGap: [11, 16], planes: true, sideStun: false,
+    fog: 0, birdGap: [11, 16], planes: true, sideStun: false, elfHeight: 140,
   },
   {
     id: 'northpole', name: 'North Pole', seed: 5045,
@@ -64,7 +70,7 @@ export const LEVELS: readonly LevelData[] = [
     stars: [2500, 6000, 11000],
     backdrop: 'aurora', decor: 'candy',
     powerUps: { nose: 4, magnet: 3, cocoa: 3, sack: 2, turbo: 2 },
-    fog: 0.55, birdGap: [10, 15], planes: false, sideStun: false,
+    fog: 0.55, birdGap: [10, 15], planes: false, sideStun: false, elfHeight: 128, elfHouseH: [55, 85],
   },
 ];
 

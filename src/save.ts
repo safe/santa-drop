@@ -2,7 +2,7 @@
 import type { SaveData } from './types';
 
 const KEY = 'santaDrop.v1';
-const DEFAULTS: Omit<SaveData, 'best' | 'seenPowerUps'> = {
+const DEFAULTS: Omit<SaveData, 'best' | 'seenPowerUps' | 'seenHowToSanta'> = {
   mode: 'elf', unlocked: 1,
   music: true, sfx: true, vibration: false, leftHanded: false, aimGuide: true, seenHowTo: false,
 };
@@ -10,9 +10,13 @@ const DEFAULTS: Omit<SaveData, 'best' | 'seenPowerUps'> = {
 export function loadSave(): SaveData {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return Object.assign({}, DEFAULTS, { best: {}, seenPowerUps: [] }, JSON.parse(raw) as Partial<SaveData>);
+    if (raw) {
+      const data = JSON.parse(raw) as Partial<SaveData>;
+      // older saves only knew one How-to screen, and it already had the Santa (steering) steps
+      return Object.assign({}, DEFAULTS, { best: {}, seenPowerUps: [], seenHowToSanta: !!data.seenHowTo }, data);
+    }
   } catch { /* ignore */ }
-  return Object.assign({}, DEFAULTS, { best: {}, seenPowerUps: [] });
+  return Object.assign({}, DEFAULTS, { best: {}, seenPowerUps: [], seenHowToSanta: false });
 }
 
 export function writeSave(data: SaveData): void {

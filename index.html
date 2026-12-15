@@ -93,9 +93,12 @@
           <svg aria-hidden="true" width="18" height="20" viewBox="0 0 18 20"><path d="M2 2 L16 10 L2 18 Z" fill="#fff"/></svg>Play</button>
         <button class="btn btn-cream" id="btn-levels">Levels</button>
       </div>
-      <div class="segmented title-mode" role="group" aria-label="Difficulty">
-        <button data-mode="elf" aria-pressed="true">Elf mode</button>
-        <button data-mode="santa" aria-pressed="false">Santa mode</button>
+      <div class="title-mode-wrap">
+        <div class="segmented title-mode" role="group" aria-label="Difficulty" aria-describedby="title-mode-hint">
+          <button data-mode="elf" aria-pressed="true">Elf mode</button>
+          <button data-mode="santa" aria-pressed="false">Santa mode</button>
+        </div>
+        <p class="mode-hint" id="title-mode-hint" aria-live="polite">Fixed height, aim guide, no penalties</p>
       </div>
       <div class="title-top">
         <div class="pill hidden" id="title-best">
@@ -114,7 +117,22 @@
       <ol class="howto-cards">
         <li>
           <span class="num">1</span>
-          <svg aria-hidden="true" width="120" height="96" viewBox="0 0 120 96">
+          <!-- Elf mode: fixed height, Santa flies himself -->
+          <svg class="only-elf" aria-hidden="true" width="120" height="96" viewBox="0 0 120 96">
+            <path d="M4 78 H116" stroke="#c9d4f5" stroke-width="3" stroke-dasharray="2 7" stroke-linecap="round"/>
+            <path d="M4 34 H18 M2 46 H14 M6 58 H18" stroke="#c9d4f5" stroke-width="3" stroke-linecap="round" opacity="0.7"/>
+            <g transform="translate(30 46)">
+              <path d="M0 -10 H6 V0 H36 Q46 0 44 8 Q42 14 34 14 H4 Q-4 14 -4 6 Z" fill="#d7263d"/>
+              <path d="M-6 19 H40 q6 0 8 -5" stroke="#ffc94a" stroke-width="3" fill="none" stroke-linecap="round"/>
+              <circle cx="20" cy="-6" r="8" fill="#d7263d"/><circle cx="21" cy="-16" r="5.5" fill="#ffd9c2"/>
+              <path d="M16 -19 L12 -30 L26 -19 Z" fill="#d7263d"/>
+            </g>
+            <path d="M88 48 H110 M102 40 L111 48 L102 56" stroke="#ffc94a" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <div class="card-title only-elf">Santa flies by himself</div>
+          <div class="card-sub only-elf">Just tap at the right moment.</div>
+          <!-- Santa mode: steer -->
+          <svg class="only-santa" aria-hidden="true" width="120" height="96" viewBox="0 0 120 96">
             <path d="M30 14 V82" stroke="#c9d4f5" stroke-width="3" stroke-dasharray="2 7" stroke-linecap="round"/>
             <path d="M22 22 L30 12 L38 22 M22 74 L30 84 L38 74" stroke="#fff8ec" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
             <circle cx="30" cy="48" r="11" fill="#ffd9c2"/><circle cx="30" cy="48" r="17" fill="none" stroke="#ffc94a" stroke-width="2.5" opacity="0.7"/>
@@ -125,8 +143,8 @@
               <path d="M16 -19 L12 -30 L26 -19 Z" fill="#d7263d"/>
             </g>
           </svg>
-          <div class="card-title">Drag to fly up and down</div>
-          <div class="card-sub" id="howto-side">Use the left side.</div>
+          <div class="card-title only-santa">Drag to fly up and down</div>
+          <div class="card-sub only-santa" id="howto-side">Use the left side.</div>
         </li>
         <li>
           <span class="num">2</span>
@@ -224,11 +242,12 @@
           <button class="switch-row tall" role="switch" data-setting="leftHanded" aria-checked="false"><span class="two-line">Left-handed controls<small>Moves DROP to the left thumb</small></span><span class="switch" aria-hidden="true"></span></button>
           <div class="diff-row">
             <span id="pz-diff">Difficulty</span>
-            <div class="segmented dark" role="group" aria-labelledby="pz-diff">
+            <div class="segmented dark" role="group" aria-labelledby="pz-diff" aria-describedby="pz-mode-hint">
               <button data-mode="elf" aria-pressed="true">Elf</button>
               <button data-mode="santa" aria-pressed="false">Santa</button>
             </div>
           </div>
+          <p class="mode-hint" id="pz-mode-hint" aria-live="polite">Fixed height, aim guide, no penalties</p>
           <p class="pause-note">Difficulty changes apply when you restart the level.</p>
         </div>
       </div>

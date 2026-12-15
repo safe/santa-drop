@@ -55,6 +55,13 @@ const NIGHT_LENGTH_MIN = 8 * 60;    // ... until 6:00 AM
 const POWERUP_Y: readonly [number, number] = [95, 215];   // height band pickups float in
 const BIRD_Y: readonly [number, number] = [95, 230];
 const PLANE_Y: readonly [number, number] = [80, 100];     // planes cross high
+/** Elf mode: gentle bob (units, rad/s) around the level's fixed elfHeight so the sleigh doesn't look frozen. */
+const ELF_BOB = 3, ELF_BOB_RATE = 1.7;
+/** Elf mode: power-up bubbles float this far above the sleigh anchor, i.e. through the sleigh body. */
+const ELF_POWERUP_DY = -6;
+/** Elf mode: flocks keep at least this far above / below the flight line (the V spans +-26, the sleigh -32..+22). */
+const ELF_BIRD_ABOVE: readonly [number, number] = [75, 110];
+const ELF_BIRD_BELOW: readonly [number, number] = [70, 100];
 
 interface Box { x0: number; y0: number; x1: number; y1: number }
 const hitsCircle = (b: Box, x: number, y: number, r: number): boolean =>
@@ -74,6 +81,8 @@ export class Game {
   readonly modeKey: ModeKey;
   readonly mode: ModeConfig;
   readonly showAim: boolean;
+  /** Elf mode: the sleigh flies at the level's fixed height (no steering); the player only times drops. */
+  readonly fixedHeight: boolean;
   readonly input: Input | null;
   readonly demo: boolean;
   readonly onEnd: ((result: LevelResult) => void) | null;
@@ -128,6 +137,7 @@ export class Game {
     this.modeKey = mode;
     this.mode = MODES[mode];
     this.showAim = this.mode.aimGuide && aimGuide && !demo;
+    this.fixedHeight = mode === 'elf' && !demo;
     this.input = input;
     this.demo = demo;
     this.onEnd = onEnd;
@@ -140,12 +150,14 @@ export class Game {
     this.duration = duration;
     // extra runway past dawn covers Turbo bursts and Hot cocoa time
     this.length = level.speed * Math.min(duration, 3000) + 3000;
-    const gen = generateHouses(level, mulberry32(level.seed), this.length, GROUND_Y, this.mode.chimneyW, this.theme);
+    // Elf mode may use shorter buildings (same rng draws, so the same street, just lower) to clear the flight line
+    const genLevel = this.fixedHeight && level.elfHouseH ? { ...level, houseH: level.elfHouseH } : level;
+    const gen = generateHouses(genLevel, mulberry32(level.seed), this.length, GROUND_Y, this.mode.chimneyW, this.theme);
     this.houses = gen.houses;
     this.decor = gen.decor;
     this.backdrop = createBackdrop(level);
 
-    this.sleigh = createSleigh(0, demo ? 150 : 140);
+    this.sleigh = createSleigh(0, demo ? 150 : this.fixedHeight ? level.elfHeight : 140);
     this.presents = [];
     this.particles = [];
     this.texts = [];
@@ -153,6 +165,8 @@ export class Game {
 
     this.powerUps = demo ? [] : generatePowerUps(level, mulberry32(level.seed ^ 0x51ed), this.houses, this.length, this.sleigh.x,
       POWERS.first, POWERS.gap, POWERUP_Y[0], POWERUP_Y[1], GROUND_Y);
+    // Elf mode: every bubble sits right on the flight line, so flying along collects it
+    if (this.fixedHeight) for (const p of this.powerUps) p.y = level.elfHeight + ELF_POWERUP_DY;
     this.powers = { nose: 0, turbo: 0, magnet: 0, sack: 0 };
     this.flocks = [];
     this.planes = [];
@@ -184,7 +198,7 @@ export class Game {
     this.W = W; this.H = Math.max(H, VIEW_H); this.portrait = portrait;
     this.viewTop = VIEW_H - this.H;
     this.minY = portrait ? Math.min(MIN_Y, Math.max(this.viewTop + this.H * 0.32, PORTRAIT_MIN_Y)) : MIN_Y;
-    if (!this.demo) {
+    if (!this.demo && !this.fixedHeight) {
       const s = this.sleigh;
       s.targetY = clamp(s.targetY, this.minY, MAX_Y);
       s.y = clamp(s.y, this.minY, MAX_Y); s.prevY = clamp(s.prevY, this.minY, MAX_Y);
@@ -246,13 +260,17 @@ export class Game {
     if (this.demo) {
       // portrait title screen: the demo sleigh flies mid-sky, between the title and the buttons
       s.targetY = (this.portrait ? this.viewTop + this.H * this.demoFrac : 150) + Math.sin(this.time * 0.7) * 14;
+    } else if (this.fixedHeight) {
+      // Elf mode: fixed altitude with a gentle bob; drags and up/down keys do nothing
+      if (this.input) this.input.consumeDrag();
+      s.targetY = L.elfHeight + Math.sin(this.time * ELF_BOB_RATE) * ELF_BOB;
     } else if (this.input && !this.ended) {
       const drag = this.input.consumeDrag();
       if (s.stun > 0) s.targetY += 18 * dt;  // stunned: no steering, drift down a touch
       else s.targetY += drag * 1.35 + this.input.axis * 260 * dt;
     }
-    s.targetY = clamp(s.targetY, this.demo ? this.viewTop + 40 : this.minY, MAX_Y);
-    const ny = s.y + (s.targetY - s.y) * (1 - Math.exp(-12 * dt));
+    if (!this.fixedHeight) s.targetY = clamp(s.targetY, this.demo ? this.viewTop + 40 : this.minY, MAX_Y);
+    const ny = this.fixedHeight ? s.targetY : s.y + (s.targetY - s.y) * (1 - Math.exp(-12 * dt));
     s.vy = (ny - s.y) / dt;
     s.y = ny;
     s.x += this.speed * dt;
@@ -422,7 +440,7 @@ export class Game {
       this.birdTimer -= dt;
       if (this.birdTimer <= 0) {
         this.birdTimer = rand(rng, L.birdGap[0], L.birdGap[1]) * (santa ? 1 : HAZARDS.elfBirdGapMult);
-        this.spawnBirds(this.bandY(rand(rng, BIRD_Y[0], BIRD_Y[1])), this.camX + this.W + 30);
+        this.spawnBirds(santa ? this.bandY(rand(rng, BIRD_Y[0], BIRD_Y[1])) : this.elfBirdY(), this.camX + this.W + 30);
       }
       if (santa && L.planes) {
         this.planeTimer -= dt;
@@ -435,7 +453,7 @@ export class Game {
     const boxes = sleighBoxes(s.x, s.y), camX = this.camX;
     for (const f of this.flocks) {
       updateFlock(f, dt, this.time);
-      if (f.hit || this.ended) continue;
+      if (f.hit || this.ended || this.fixedHeight) continue;  // Elf mode: birds are scenery, they never hit
       for (const b of f.birds) {
         if (boxes.some((bx) => hitsCircle(bx, b.x, b.y, BIRD_R))) { this.birdHit(f, b.x, b.y); break; }
       }
@@ -456,6 +474,13 @@ export class Game {
       }
     }
     this.planes = this.planes.filter((p) => !p.live || p.x + PLANE_W > camX - 40);
+  }
+
+  /** Elf mode: a flock height well clear of the fixed flight line: above it, or below it if there's no sky above. */
+  elfBirdY(): number {
+    const y = this.level.elfHeight, rng = this.hazardRng;
+    const above = Math.max(y - rand(rng, ELF_BIRD_ABOVE[0], ELF_BIRD_ABOVE[1]), this.viewTop + 30);
+    return y - above >= ELF_BIRD_ABOVE[0] ? above : y + rand(rng, ELF_BIRD_BELOW[0], ELF_BIRD_BELOW[1]);
   }
 
   /** Debug/test hook (also used by the spawner): a flock entering at world x (default: just ahead of the sleigh). */
