@@ -49,6 +49,8 @@ interface Box { x0: number; y0: number; x1: number; y1: number }
 const hitsCircle = (b: Box, x: number, y: number, r: number): boolean =>
   Math.hypot(x - clamp(x, b.x0, b.x1), y - clamp(y, b.y0, b.y1)) <= r;
 const hitsBox = (a: Box, b: Box): boolean => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+/** Floating-text height near y that stays clear of the DOM HUD along the top edge. */
+const textY = (y: number, above: number, below: number): number => (y - above < 120 ? y + below : y - above);
 /** Bubble height including its gentle bob (shared by drawing and pickup tests). */
 const bobY = (p: PowerUp, time: number): number => p.y + Math.sin(time * 2.4 + p.ph) * 5;
 // Sleigh hull segments (relative x range + lowest point) used to hop over tall buildings.
@@ -346,7 +348,7 @@ export class Game {
     }
     const [text, sub] = label[kind];
     const color = powerUpColor(kind, T);
-    spawnText(this.texts, x + 20, y - 34, text, kind === 'cocoa' ? T.gold : T.text, 24, sub);
+    spawnText(this.texts, x + 20, textY(y, 34, 44), text, kind === 'cocoa' ? T.gold : T.text, 24, sub);
     spawnBurst(this.particles, x, y, [color, T.gold, T.snow], 20, 170);
     spawnRays(this.particles, x, y, T.gold, 8);
     sfx.powerUp(); vibrate([10, 30, 10]);
@@ -427,7 +429,7 @@ export class Game {
     s.wobble = HAZARDS.wobble; s.targetY += 10;
     const lost = this.combo > 0;
     this.combo = 0;
-    spawnText(this.texts, s.x + 60, s.y - 44, 'Flap!', T.bad, 22, lost ? 'COMBO LOST' : '');
+    spawnText(this.texts, s.x + 60, textY(s.y, 44, 60), 'Flap!', T.bad, 22, lost ? 'COMBO LOST' : '');
     this.shake = Math.max(this.shake, 0.45); vibrate(40);
   }
 
@@ -435,7 +437,7 @@ export class Game {
   bump(x: number, y: number): void {
     const s = this.sleigh;
     s.wobble = Math.max(s.wobble, HAZARDS.elfWobble); s.targetY += 6;
-    spawnText(this.texts, x, y - 30, 'Bump!', this.theme.muted, 18);
+    spawnText(this.texts, x, textY(y, 30, 50), 'Bump!', this.theme.muted, 18);
     this.shake = Math.max(this.shake, 0.25); sfx.bonk();
   }
 
@@ -444,7 +446,7 @@ export class Game {
     const T = this.theme, s = this.sleigh;
     s.stun = Math.max(s.stun, dur); s.wobble = Math.max(s.wobble, dur * 0.6);
     this.combo = 0;
-    spawnText(this.texts, s.x + 60, s.y - 46, label, T.bad, 24, 'STUNNED');
+    spawnText(this.texts, s.x + 60, textY(s.y, 46, 62), label, T.bad, 24, 'STUNNED');
     spawnBurst(this.particles, s.x + 40, s.y - 20, [T.gold, T.snow], 12, 140);
     this.shake = Math.max(this.shake, 0.7); sfx.stun(); vibrate([40, 30, 40]);
   }

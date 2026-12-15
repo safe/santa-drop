@@ -42,7 +42,8 @@ npm run preview     # serve dist/ locally (also on your network) to check the pr
 - `src/levels.ts`: level data, mode tuning, scoring values
 - `src/theme.ts`: every canvas colour in one place
 - `src/types.ts`: shared interfaces (level data, house, present, particles, save data, settings, theme)
-- `src/entities/*.ts`: one draw (and update) module per entity: sleigh, house, present, effects, backdrop
+- `src/entities/*.ts`: one draw (and update) module per entity: sleigh, house, present, effects, backdrop,
+  powerup (gift-bubble pickups), hazard (birds, planes), fog (fog layer + glowing-nose spotlight)
 - `src/input.ts`, `src/audio.ts` (WebAudio synth + music + vibration), `src/save.ts` (localStorage)
 - `public/`: copied verbatim into `dist/`: `manifest.webmanifest`, `icons/`, and `_headers`
   (Cloudflare Pages headers: hashed `/assets/*` cached for a year, `index.html` and the manifest `no-cache`)

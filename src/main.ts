@@ -182,10 +182,10 @@ const TOASTS: Record<PowerUpKind, string> = {
 };
 type TimedPower = keyof ActivePowers;
 const CHIPS: readonly { kind: TimedPower; full: number; label: (v: number) => string; name: string }[] = [
-  { kind: 'nose', full: POWERS.nose, label: () => 'Glowing nose', name: 'Glowing nose' },
+  { kind: 'nose', full: POWERS.nose, label: () => 'Nose', name: 'Glowing nose' },
   { kind: 'turbo', full: POWERS.turbo, label: () => 'Turbo x1.5', name: 'Turbo' },
   { kind: 'magnet', full: POWERS.magnet, label: () => 'Magnet', name: 'Present magnet' },
-  { kind: 'sack', full: POWERS.sackDrops, label: (v) => `Sack x3 · ${v} left`, name: 'Sack of plenty' },
+  { kind: 'sack', full: POWERS.sackDrops, label: (v) => `Sack · ${v} left`, name: 'Sack of plenty' },
 ];
 const RING = 2 * Math.PI * 12;
 const chipEls = new Map<TimedPower, { el: HTMLElement; fill: SVGCircleElement; text: HTMLElement }>();

@@ -85,10 +85,11 @@ export function drawPlane(ctx: CanvasRenderingContext2D, p: Plane, time: number,
 
 /** Blinking warning chevron at the right screen edge (screen space), pointing at the incoming plane's height. */
 export function drawPlaneWarning(ctx: CanvasRenderingContext2D, W: number, y: number, warn: number, time: number, theme: Theme): void {
-  if (Math.sin(time * 14) < -0.3) return;
-  const x = W - 34;
+  // soft halo so the badge pops against busy skies
+  ctx.fillStyle = theme.goldGlow; ctx.beginPath(); ctx.arc(W - 34, y, 26 + Math.sin(time * 14) * 3, 0, Math.PI * 2); ctx.fill();
+  const x = W - 34, blink = Math.sin(time * 14) < -0.2 ? 0.45 : 1;
   ctx.save(); ctx.translate(x, y);
-  ctx.globalAlpha = Math.min(1, (1.5 - warn) * 3 + 0.4);
+  ctx.globalAlpha = Math.min(1, (1.5 - warn) * 3 + 0.4) * blink;
   ctx.fillStyle = theme.warn;
   roundRect(ctx, -20, -16, 40, 32, 16); ctx.fill();
   ctx.strokeStyle = theme.text; ctx.lineWidth = 3.5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
