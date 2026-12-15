@@ -1,9 +1,11 @@
 // Santa's sleigh + reindeer team, built from the approved mockup's SVG path data (via Path2D).
 // Local coordinates come straight from the mockup (sleigh body spans roughly x -14..94, y -55..36);
 // the game draws it scaled by SLEIGH_SCALE around (x, y) = sleigh body anchor.
+import type { Sleigh, Theme } from '../types';
+
 export const SLEIGH_SCALE = 0.62;
 
-const P = (d) => new Path2D(d);
+const P = (d: string): Path2D => new Path2D(d);
 const SHAPES = {
   body: P('M-8 -20 H6 V0 H70 Q88 0 86 14 Q84 26 66 26 H8 Q-8 26 -8 10 Z'),
   runner: P('M-14 34 H78 q12 0 16 -10'),
@@ -15,13 +17,14 @@ const SHAPES = {
   deerNeck: P('M8 -3 L16 -13 L20 -10 L13 2 Z'),
   antlers: P('M18 -17 l-4 -8 M18 -17 l3 -9 M15 -22 l-4 -1'),
 };
-const DEER = [{ x: 100, y: -10 }, { x: 144, y: -20 }, { x: 188, y: -30 }];
+interface DeerPos { x: number; y: number }
+const DEER: readonly DeerPos[] = [{ x: 100, y: -10 }, { x: 144, y: -20 }, { x: 188, y: -30 }];
 
-export function createSleigh(x, y) {
+export function createSleigh(x: number, y: number): Sleigh {
   return { x, y, prevX: x, prevY: y, targetY: y, vy: 0, bonkTimer: 0 };
 }
 
-function drawDeer(ctx, d, time, i, theme, lead) {
+function drawDeer(ctx: CanvasRenderingContext2D, d: DeerPos, time: number, i: number, theme: Theme, lead: boolean): void {
   ctx.save(); ctx.translate(d.x, d.y + Math.sin(time * 8 + i) * 1.5);
   ctx.fillStyle = theme.reindeer; ctx.strokeStyle = theme.reindeer;
   ctx.beginPath(); ctx.ellipse(0, 0, 14, 7, 0, 0, Math.PI * 2); ctx.fill();
@@ -44,7 +47,7 @@ function drawDeer(ctx, d, time, i, theme, lead) {
   ctx.restore();
 }
 
-export function drawSleigh(ctx, x, y, tilt, time, theme) {
+export function drawSleigh(ctx: CanvasRenderingContext2D, x: number, y: number, tilt: number, time: number, theme: Theme): void {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(tilt - 0.07);

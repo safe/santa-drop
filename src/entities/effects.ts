@@ -1,24 +1,25 @@
 // Juice: burst particles, floating score text, and screen-space snowfall.
+import type { FloatText, Particle, Snowflake, Theme } from '../types';
 
-export function spawnBurst(list, x, y, colors, n = 14, speed = 160) {
+export function spawnBurst(list: Particle[], x: number, y: number, colors: readonly string[], n = 14, speed = 160): void {
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2, s = speed * (0.3 + Math.random() * 0.7);
     list.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - speed * 0.4, life: 0, max: 0.5 + Math.random() * 0.4,
-      color: colors[i % colors.length], size: 2 + Math.random() * 3, grav: 400 });
+      color: colors[i % colors.length]!, size: 2 + Math.random() * 3, grav: 400 });
   }
 }
 
 // Chimney-hit sparkle: short gold rays shooting out of the chimney (as in the mockup).
-export function spawnRays(list, x, y, color, n = 5) {
+export function spawnRays(list: Particle[], x: number, y: number, color: string, n = 5): void {
   for (let i = 0; i < n; i++) {
     const a = -Math.PI / 2 + (i - (n - 1) / 2) * 0.6;
     list.push({ ray: true, x, y, a, life: 0, max: 0.45, color });
   }
 }
 
-export function updateParticles(list, dt) {
+export function updateParticles(list: Particle[], dt: number): void {
   for (let i = list.length - 1; i >= 0; i--) {
-    const p = list[i];
+    const p = list[i]!;
     p.life += dt;
     if (p.life >= p.max) { list.splice(i, 1); continue; }
     if (p.ray) continue;
@@ -26,7 +27,7 @@ export function updateParticles(list, dt) {
   }
 }
 
-export function drawParticles(ctx, list) {
+export function drawParticles(ctx: CanvasRenderingContext2D, list: readonly Particle[]): void {
   ctx.lineCap = 'round';
   for (const p of list) {
     ctx.globalAlpha = 1 - p.life / p.max;
@@ -44,19 +45,19 @@ export function drawParticles(ctx, list) {
 }
 
 // Floating score text: big number plus optional small caption ("PERFECT x2").
-export function spawnText(list, x, y, text, color, size = 18, sub = '') {
+export function spawnText(list: FloatText[], x: number, y: number, text: string, color: string, size = 18, sub = ''): void {
   list.push({ x, y, text, color, size, sub, life: 0, max: 1.1 });
 }
 
-export function updateTexts(list, dt) {
+export function updateTexts(list: FloatText[], dt: number): void {
   for (let i = list.length - 1; i >= 0; i--) {
-    const t = list[i];
+    const t = list[i]!;
     t.life += dt; t.y -= 40 * dt;
     if (t.life >= t.max) list.splice(i, 1);
   }
 }
 
-export function drawTexts(ctx, list, theme) {
+export function drawTexts(ctx: CanvasRenderingContext2D, list: readonly FloatText[], theme: Theme): void {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (const t of list) {
     const k = t.life / t.max;
@@ -75,13 +76,13 @@ export function drawTexts(ctx, list, theme) {
 }
 
 // Screen-space snow (doesn't need world coordinates). Flakes drift with wind and scroll speed.
-export function createSnow(n) {
-  const flakes = [];
+export function createSnow(n: number): Snowflake[] {
+  const flakes: Snowflake[] = [];
   for (let i = 0; i < n; i++) flakes.push({ x: Math.random(), y: Math.random(), z: 0.3 + Math.random() * 0.7, ph: Math.random() * 6 });
   return flakes;
 }
 
-export function updateSnow(flakes, dt, W, H, scroll, wind) {
+export function updateSnow(flakes: Snowflake[], dt: number, W: number, H: number, scroll: number, wind: number): void {
   for (const f of flakes) {
     f.y += (18 + 30 * f.z) * dt / H;
     f.x += ((-scroll * 0.35 + wind * 0.8) * f.z * dt + Math.sin(f.ph += dt) * 0.2) / W;
@@ -91,7 +92,7 @@ export function updateSnow(flakes, dt, W, H, scroll, wind) {
 }
 
 // Horizontal streaks that show wind strength/direction.
-export function drawWindStreaks(ctx, W, H, time, wind, theme) {
+export function drawWindStreaks(ctx: CanvasRenderingContext2D, W: number, H: number, time: number, wind: number, theme: Theme): void {
   const k = Math.min(1, Math.abs(wind) / 50);
   if (k < 0.1) return;
   ctx.strokeStyle = theme.windStreak; ctx.lineWidth = 2; ctx.lineCap = 'round';
@@ -105,7 +106,7 @@ export function drawWindStreaks(ctx, W, H, time, wind, theme) {
   ctx.globalAlpha = 1; ctx.lineCap = 'butt';
 }
 
-export function drawSnow(ctx, flakes, W, H, theme) {
+export function drawSnow(ctx: CanvasRenderingContext2D, flakes: readonly Snowflake[], W: number, H: number, theme: Theme): void {
   ctx.fillStyle = theme.snow;
   for (const f of flakes) {
     ctx.globalAlpha = 0.35 + f.z * 0.5;

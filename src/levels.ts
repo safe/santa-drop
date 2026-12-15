@@ -7,7 +7,9 @@
 //   wind      : max wind gust acceleration in Santa mode
 //   stars     : score needed for 1/2/3 stars
 //   backdrop  : background layer style; decor: what grows between houses
-export const LEVELS = [
+import type { LevelData, ModeConfig, ModeKey } from './types';
+
+export const LEVELS: readonly LevelData[] = [
   {
     id: 'village', name: 'Snowy Village', seed: 1201,
     speed: 140, duration: 60,
@@ -53,7 +55,7 @@ export const LEVELS = [
 ];
 
 // Tunables shared by all levels, split by difficulty mode.
-export const MODES = {
+export const MODES: Record<ModeKey, ModeConfig> = {
   elf:   { chimneyW: 40, penalties: false, wind: false, aimGuide: true },
   santa: { chimneyW: 26, penalties: true,  wind: true,  aimGuide: false },
 };
@@ -65,4 +67,4 @@ export const SCORING = {
   coalPenalty: -50,      // coal down a nice chimney
   awakePenalty: -100,    // dropping on a house with a kid awake
   comboCap: 4,
-};
+} as const;

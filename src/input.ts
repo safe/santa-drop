@@ -2,18 +2,25 @@
 //  - Drag on the left ~55% of the screen (right side when left-handed): relative altitude control (accumulated in logical units).
 //  - Tap on the right side or the DROP button: drop.
 //  - Keys: Up/Down/W/S fly, Space drop, C coal toggle, P/Esc pause.
+export interface InputHandlers { pause: (() => void) | null; coal: (() => void) | null }
+
+const KEYS = ['arrowup', 'arrowdown', 'w', 's', ' ', 'c', 'p', 'escape'];
+
 export class Input {
-  constructor(surface, toLogical) {
+  readonly surface: HTMLElement;
+  readonly toLogical: (px: number) => number; // px -> logical units scale fn
+  dragDY = 0;              // pending altitude change (logical units)
+  axis = 0;                // keyboard axis -1..1
+  drops = 0;               // queued drop requests
+  enabled = false;
+  leftHanded = false;      // swaps the drag zone and the tap-to-drop zone
+  handlers: InputHandlers = { pause: null, coal: null };
+  private _drag: { id: number; lastY: number } | null = null;
+  private readonly _keys = new Set<string>();
+
+  constructor(surface: HTMLElement, toLogical: (px: number) => number) {
     this.surface = surface;
-    this.toLogical = toLogical;   // px -> logical units scale fn
-    this.dragDY = 0;              // pending altitude change (logical units)
-    this.axis = 0;                // keyboard axis -1..1
-    this.drops = 0;               // queued drop requests
-    this.enabled = false;
-    this.leftHanded = false;      // swaps the drag zone and the tap-to-drop zone
-    this.handlers = { pause: null, coal: null };
-    this._drag = null;            // { id, lastY }
-    this._keys = new Set();
+    this.toLogical = toLogical;
 
     surface.addEventListener('pointerdown', (e) => this._down(e));
     window.addEventListener('pointermove', (e) => this._move(e));
@@ -24,28 +31,28 @@ export class Input {
     window.addEventListener('blur', () => { this._keys.clear(); this._drag = null; this.axis = 0; });
   }
 
-  _down(e) {
+  private _down(e: PointerEvent): void {
     if (!this.enabled) return;
     e.preventDefault();
     const fx = e.clientX / window.innerWidth;
     if (this.leftHanded ? fx > 0.45 : fx < 0.55) {
       this._drag = { id: e.pointerId, lastY: e.clientY };
-      try { this.surface.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+      try { this.surface.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     } else {
       this.drops++;
     }
   }
-  _move(e) {
+  private _move(e: PointerEvent): void {
     if (!this._drag || e.pointerId !== this._drag.id) return;
     this.dragDY += this.toLogical(e.clientY - this._drag.lastY);
     this._drag.lastY = e.clientY;
   }
-  _up(e) {
+  private _up(e: PointerEvent): void {
     if (this._drag && e.pointerId === this._drag.id) this._drag = null;
   }
-  _key(e, down) {
+  private _key(e: KeyboardEvent, down: boolean): void {
     const k = e.key.toLowerCase();
-    if (['arrowup', 'arrowdown', 'w', 's', ' ', 'c', 'p', 'escape'].includes(k)) {
+    if (KEYS.includes(k)) {
       if (this.enabled || k === 'p' || k === 'escape') e.preventDefault();
     } else return;
     if (down && !e.repeat) {
@@ -60,7 +67,7 @@ export class Input {
   }
 
   // Called by the game each step.
-  consumeDrag() { const d = this.dragDY; this.dragDY = 0; return d; }
-  consumeDrops() { const n = this.drops; this.drops = 0; return n; }
-  reset() { this.dragDY = 0; this.drops = 0; this._drag = null; }
+  consumeDrag(): number { const d = this.dragDY; this.dragDY = 0; return d; }
+  consumeDrops(): number { const n = this.drops; this.drops = 0; return n; }
+  reset(): void { this.dragDY = 0; this.drops = 0; this._drag = null; }
 }

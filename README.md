@@ -1,16 +1,30 @@
 # Santa Drop
 
 A mobile-first (iPhone landscape) web game: fly Santa's sleigh over a sleeping town and drop presents down
-chimneys before dawn. Plain HTML5 Canvas + vanilla ES modules, no build step, no dependencies.
+chimneys before dawn. HTML5 Canvas + TypeScript, bundled with [Vite](https://vite.dev). No runtime dependencies.
 
-## Run locally
+## Requirements
 
-ES modules need to be served over HTTP (opening `index.html` from `file://` will not work):
+- Node.js 20+ (Vite 8 needs 20.19+ or 22.12+) and npm
+
+## Develop
 
 ```sh
 cd santa-drop
-python3 -m http.server 8000
-# open http://localhost:8000 (on a phone: http://<your-computer-ip>:8000, then rotate to landscape)
+npm install
+npm run dev
+```
+
+`npm run dev` starts Vite with `--host`, so it prints both a `Local` and a `Network` URL. To test on an iPhone,
+connect it to the same Wi-Fi as your computer, open the `Network` URL (e.g. `http://192.168.1.20:5173/`) in Safari,
+and rotate to landscape. Edits hot-reload.
+
+## Build
+
+```sh
+npm run typecheck   # tsc --noEmit only
+npm run build       # type-check, then bundle into dist/
+npm run preview     # serve dist/ locally (also on your network) to check the production build
 ```
 
 ## Controls
@@ -21,10 +35,29 @@ python3 -m http.server 8000
 
 ## Code layout
 
-- `index.html`, `css/style.css`: screens and HUD (DOM, scaled to a 390px-tall design space)
-- `js/main.js`: canvas sizing, fixed-timestep loop (120 Hz, interpolated render), screens, HUD, saving
-- `js/game.js`: gameplay, collisions and scoring
-- `js/levels.js`: level data, mode tuning, scoring values
-- `js/theme.js`: every canvas colour in one place
-- `js/entities/*.js`: one draw (and update) module per entity: sleigh, house, present, effects, backdrop
-- `js/input.js`, `js/audio.js` (WebAudio synth + music + vibration), `js/save.js` (localStorage)
+- `index.html`: Vite entry; screens and HUD markup (DOM, scaled to a 390px-tall design space)
+- `src/style.css`: UI styles (imported from `main.ts`)
+- `src/main.ts`: canvas sizing, fixed-timestep loop (120 Hz, interpolated render), screens, HUD, saving
+- `src/game.ts`: gameplay, collisions and scoring
+- `src/levels.ts`: level data, mode tuning, scoring values
+- `src/theme.ts`: every canvas colour in one place
+- `src/types.ts`: shared interfaces (level data, house, present, particles, save data, settings, theme)
+- `src/entities/*.ts`: one draw (and update) module per entity: sleigh, house, present, effects, backdrop
+- `src/input.ts`, `src/audio.ts` (WebAudio synth + music + vibration), `src/save.ts` (localStorage)
+- `public/`: copied verbatim into `dist/`: `manifest.webmanifest`, `icons/`, and `_headers`
+  (Cloudflare Pages headers: hashed `/assets/*` cached for a year, `index.html` and the manifest `no-cache`)
+
+## Deploy on Cloudflare Pages
+
+Connect the Git repository in Cloudflare Pages (Workers & Pages > Create > Pages > Connect to Git) and use:
+
+| Setting                | Value                         |
+| ---------------------- | ----------------------------- |
+| Framework preset       | None (or Vite)                |
+| Build command          | `npm run build`               |
+| Build output directory | `dist`                        |
+| Root directory         | *(leave blank)*               |
+| Environment variable   | `NODE_VERSION` = `20` (or `22`) |
+
+Every push to the production branch rebuilds and deploys; other branches get preview URLs. The `_headers` file in
+`dist/` is picked up automatically.

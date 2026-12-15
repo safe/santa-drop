@@ -1,6 +1,8 @@
 // Central palette + font settings ("Option A: Moonlit storybook", matching the approved mockups).
 // Every colour used by the canvas renderer lives here so art can be restyled in one place.
-export const THEME = {
+import type { LevelData, Theme } from './types';
+
+export const THEME: Theme = {
   sky: '#0e1a3d',
   star: '#ffffff',
   moon: '#fff3c4',
@@ -59,6 +61,6 @@ export const THEME = {
 };
 
 // Per-level palette overrides (e.g. Desert sand ground) merged over THEME.
-export function themeFor(level) {
+export function themeFor(level: LevelData): Theme {
   return Object.assign({}, THEME, level.palette || {});
 }

@@ -1,21 +1,23 @@
 // Houses: procedural generation, roof geometry used for collisions, and flat-shape drawing.
-import { rand, pick, roundRect } from '../util.js';
+import { rand, pick, roundRect, type Rng } from '../util';
+import type { Decor, House, HouseKind, LevelData, Theme } from '../types';
 
 const EAVE = 10;         // roof overhang past the walls
 const CHIMNEY_H = 24;    // how far the chimney rises above the roof line
 
 // Build every house for a level up front, deterministically from the level seed.
-export function generateHouses(level, rng, length, groundY, chimneyW, theme) {
-  const houses = [];
-  const decor = [];
+export function generateHouses(level: LevelData, rng: Rng, length: number, groundY: number, chimneyW: number, theme: Theme):
+  { houses: House[]; decor: Decor[] } {
+  const houses: House[] = [];
+  const decor: Decor[] = [];
   let x = 520; // first house a little after the start
   while (x < length) {
     const w = rand(rng, level.houseW[0], level.houseW[1]);
     const h = rand(rng, level.houseH[0], level.houseH[1]);
     const roofH = level.flat ? 0 : rand(rng, level.roofH[0], level.roofH[1]);
     const r = rng();
-    const kind = r < level.naughty ? 'naughty' : r < level.naughty + level.awake ? 'awake' : 'nice';
-    const house = {
+    const kind: HouseKind = r < level.naughty ? 'naughty' : r < level.naughty + level.awake ? 'awake' : 'nice';
+    const house: House = {
       x, w, h, roofH, flat: level.flat, kind,
       palette: pick(rng, theme.walls),
       kidWindow: Math.floor(rng() * 4),
@@ -24,6 +26,7 @@ export function generateHouses(level, rng, length, groundY, chimneyW, theme) {
       delivered: false,
       wallTop: groundY - h,
       groundY,
+      chimBase: 0, chimTop: 0, signX: 0, // filled in below (need roofY of the finished house)
     };
     // Chimney sits on the roof slope; top opening is CHIMNEY_H above the roof at its centre.
     house.chimBase = roofY(house, house.chimX) + 4;
@@ -44,7 +47,7 @@ export function generateHouses(level, rng, length, groundY, chimneyW, theme) {
 }
 
 // Y of the roof surface at world x (inside the house span incl. eaves), or Infinity outside.
-export function roofY(h, x) {
+export function roofY(h: House, x: number): number {
   if (x < h.x - EAVE || x > h.x + h.w + EAVE) return Infinity;
   if (h.flat) return h.wallTop;
   const mid = h.x + h.w / 2;
@@ -53,7 +56,7 @@ export function roofY(h, x) {
 }
 
 // Highest solid point of a house in [x0, x1] — used to stop the sleigh clipping buildings.
-export function topInRange(h, x0, x1) {
+export function topInRange(h: House, x0: number, x1: number): number {
   if (x1 < h.x - EAVE || x0 > h.x + h.w + EAVE) return Infinity;
   let top = Infinity;
   for (let x = Math.max(x0, h.x - EAVE); x <= Math.min(x1, h.x + h.w + EAVE); x += 6) top = Math.min(top, roofY(h, x));
@@ -61,10 +64,10 @@ export function topInRange(h, x0, x1) {
   return top;
 }
 
-export function houseLeft(h) { return h.x - EAVE; }
-export function houseRight(h) { return h.x + h.w + EAVE; }
+export function houseLeft(h: House): number { return h.x - EAVE; }
+export function houseRight(h: House): number { return h.x + h.w + EAVE; }
 
-export function drawHouse(ctx, h, theme, time, showGuide) {
+export function drawHouse(ctx: CanvasRenderingContext2D, h: House, theme: Theme, time: number, showGuide: boolean): void {
   const { x, w, wallTop, groundY } = h;
   const pal = h.palette;
   // walls (run a little below the ground line; the snow drawn later covers the base)
@@ -137,7 +140,7 @@ export function drawHouse(ctx, h, theme, time, showGuide) {
   }
 }
 
-export function drawStar(ctx, x, y, r, color) {
+export function drawStar(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string): void {
   ctx.fillStyle = color;
   ctx.beginPath();
   for (let i = 0; i < 10; i++) {
@@ -149,7 +152,7 @@ export function drawStar(ctx, x, y, r, color) {
 }
 
 // Small scenery between houses.
-export function drawDecor(ctx, d, groundY, theme) {
+export function drawDecor(ctx: CanvasRenderingContext2D, d: Decor, groundY: number, theme: Theme): void {
   const s = d.s;
   if (d.type === 'pine') {
     ctx.fillStyle = theme.wood; ctx.fillRect(d.x - 3 * s, groundY - 10 * s, 6 * s, 10 * s);

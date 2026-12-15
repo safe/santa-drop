@@ -1,15 +1,33 @@
 // Core gameplay: one Game instance = one run of one level (or the attract-mode demo behind menus).
 // update(dt) is called at a fixed timestep; render(ctx, alpha) interpolates between the last two steps.
-import { MODES, SCORING } from './levels.js';
-import { themeFor } from './theme.js';
-import { mulberry32, lerp, clamp } from './util.js';
-import { createSleigh, drawSleigh, DROP_POINT, SLEIGH_SCALE } from './entities/sleigh.js';
-import { generateHouses, drawHouse, drawDecor, roofY, topInRange } from './entities/house.js';
-import { createPresent, stepPresent, drawPresent, PRESENT_R } from './entities/present.js';
+import { MODES, SCORING } from './levels';
+import { themeFor } from './theme';
+import { mulberry32, lerp, clamp, type Rng } from './util';
+import { createSleigh, drawSleigh, DROP_POINT, SLEIGH_SCALE } from './entities/sleigh';
+import { generateHouses, drawHouse, drawDecor, roofY, topInRange } from './entities/house';
+import { createPresent, stepPresent, drawPresent, PRESENT_R } from './entities/present';
 import { spawnBurst, spawnRays, updateParticles, drawParticles, spawnText, updateTexts, drawTexts,
-  createSnow, updateSnow, drawSnow, drawWindStreaks } from './entities/effects.js';
-import { createBackdrop, drawBackdrop, drawGround } from './entities/backdrop.js';
-import { sfx, vibrate } from './audio.js';
+  createSnow, updateSnow, drawSnow, drawWindStreaks } from './entities/effects';
+import { createBackdrop, drawBackdrop, drawGround, type Backdrop } from './entities/backdrop';
+import { sfx, vibrate } from './audio';
+import type { Input } from './input';
+import type {
+  Ballistic, Decor, FloatText, House, LevelData, LevelResult, ModeConfig, ModeKey, Moon, Particle, Present, PresentKind,
+  RunStats, Sleigh, Snowflake, Theme,
+} from './types';
+
+export interface GameOptions {
+  level: LevelData;
+  levelIndex?: number;
+  mode?: ModeKey;
+  aimGuide?: boolean;
+  input?: Input | null;
+  demo?: boolean;
+  onEnd?: ((result: LevelResult) => void) | null;
+}
+
+type LandType = 'perfect' | 'chimney' | 'roof' | 'ground';
+interface Point { x: number; y: number }
 
 export const VIEW_H = 390;          // fixed logical height; width follows the screen aspect
 export const GROUND_Y = 336;        // snow line (presents below this are a miss)
@@ -24,7 +42,41 @@ const HULL = [
 ];
 
 export class Game {
-  constructor({ level, levelIndex = 0, mode = 'elf', aimGuide = true, input = null, demo = false, onEnd = null }) {
+  readonly level: LevelData;
+  readonly levelIndex: number;
+  readonly modeKey: ModeKey;
+  readonly mode: ModeConfig;
+  readonly showAim: boolean;
+  readonly input: Input | null;
+  readonly demo: boolean;
+  readonly onEnd: ((result: LevelResult) => void) | null;
+  readonly theme: Theme;
+  W: number;
+  readonly sleighScreenX: number;
+  readonly moon: Moon;
+  readonly duration: number;
+  readonly length: number;
+  readonly houses: House[];
+  readonly decor: Decor[];
+  readonly backdrop: Backdrop;
+  readonly sleigh: Sleigh;
+  presents: Present[];
+  readonly particles: Particle[];
+  readonly texts: FloatText[];
+  readonly snow: Snowflake[];
+  time: number;
+  score: number;
+  combo: number;
+  coal: boolean;
+  coalLeft: number;
+  cooldown: number;
+  wind: number; windTarget: number; windTimer: number;
+  shake: number;
+  ended: boolean; finished: boolean; endTimer: number;
+  readonly rng: Rng;
+  readonly stats: RunStats;
+
+  constructor({ level, levelIndex = 0, mode = 'elf', aimGuide = true, input = null, demo = false, onEnd = null }: GameOptions) {
     this.level = level;
     this.levelIndex = levelIndex;
     this.modeKey = mode;
@@ -67,29 +119,29 @@ export class Game {
       penaltyPts: 0, bestCombo: 0, chimneyPts: 0, perfectPts: 0, comboPts: 0, coalPts: 0, roofPts: 0 };
   }
 
-  resize(W) { this.W = W; }
+  resize(W: number): void { this.W = W; }
 
-  get nightFrac() { return clamp(this.time / this.duration, 0, 1); }
+  get nightFrac(): number { return clamp(this.time / this.duration, 0, 1); }
 
-  clockText() {
+  clockText(): string {
     const m = Math.floor(NIGHT_START_MIN + this.nightFrac * NIGHT_LENGTH_MIN);
     const h24 = Math.floor(m / 60) % 24, mm = m % 60;
     const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
     return `${h12}:${String(mm).padStart(2, '0')} ${h24 < 12 ? 'AM' : 'PM'}`;
   }
 
-  comboMult() { return clamp(this.combo, 1, SCORING.comboCap); }
+  comboMult(): number { return clamp(this.combo, 1, SCORING.comboCap); }
 
-  setCoal(on) {
+  setCoal(on: boolean): void {
     if (this.ended || this.coal === on) return;
     if (on && this.coalLeft <= 0) return;
     this.coal = on;
     sfx.coalToggle();
   }
-  toggleCoal() { this.setCoal(!this.coal); }
+  toggleCoal(): void { this.setCoal(!this.coal); }
 
   // ---------------------------------------------------------------- update
-  update(dt) {
+  update(dt: number): void {
     this.time += dt;
     const s = this.sleigh, L = this.level;
     s.prevX = s.x; s.prevY = s.y;
@@ -170,19 +222,19 @@ export class Game {
     }
   }
 
-  dropOrigin() {
+  dropOrigin(): Ballistic {
     const s = this.sleigh;
     return { x: s.x + DROP_POINT.x, y: s.y + DROP_POINT.y, vx: this.level.speed, vy: clamp(s.vy * 0.5, -150, 150) };
   }
 
-  drop() {
+  drop(): void {
     this.cooldown = DROP_COOLDOWN;
-    let kind = 'present';
+    let kind: PresentKind = 'present';
     if (this.coal && this.coalLeft > 0) {
       kind = 'coal';
       if (--this.coalLeft <= 0) this.coal = false;
     }
-    const color = this.theme.presents[this.stats.dropped % this.theme.presents.length];
+    const color = this.theme.presents[this.stats.dropped % this.theme.presents.length]!;
     const o = this.dropOrigin();
     this.presents.push(createPresent(o.x, o.y, o.vx, o.vy, kind, color));
     this.stats.dropped++;
@@ -190,7 +242,7 @@ export class Game {
   }
 
   // Swept collision against chimney openings, chimney sides, roofs, then ground.
-  collide(p) {
+  collide(p: Present): void {
     const r = PRESENT_R;
     for (const h of this.houses) {
       if (h.x - 30 > p.x) break;
@@ -206,13 +258,13 @@ export class Game {
   }
 
   // Scoring rules for a landed present/coal.
-  land(p, h, type) {
+  land(p: Present, h: House | null, type: LandType): void {
     p.alive = false;
     const T = this.theme, st = this.stats, pen = this.mode.penalties;
     const tx = p.x, ty = (h ? Math.min(p.y, h.chimTop) : p.y) - 30;
-    const text = (t, c, size, sub) => spawnText(this.texts, tx, ty, t, c, size, sub);
-    const add = (pts) => { const before = this.score; this.score = Math.max(0, this.score + pts); return this.score - before; };
-    const penalty = (pts, label) => {
+    const text = (t: string, c: string, size: number, sub?: string): void => spawnText(this.texts, tx, ty, t, c, size, sub);
+    const add = (pts: number): number => { const before = this.score; this.score = Math.max(0, this.score + pts); return this.score - before; };
+    const penalty = (pts: number, label: string): void => {
       st.penalties++;
       if (pen) {
         st.penaltyPts += add(pts); this.combo = 0;
@@ -228,6 +280,7 @@ export class Game {
       spawnBurst(this.particles, p.x, GROUND_Y - 2, [T.snow, T.snowShade], 10, 110);
       return;
     }
+    if (!h) return; // only ground landings have no house
     if (h.kind === 'awake') return penalty(SCORING.awakePenalty, 'WOKE THEM UP!');
 
     if (type === 'roof') {
@@ -264,15 +317,15 @@ export class Game {
     this.shake = Math.max(this.shake, type === 'perfect' ? 0.35 : 0.2);
   }
 
-  result() {
+  result(): LevelResult {
     const stars = this.level.stars.filter((t) => this.score >= t).length;
     return { levelIndex: this.levelIndex, score: this.score, stars, stats: { ...this.stats }, mode: this.modeKey };
   }
 
   // Predict where a present dropped right now would land (Elf aim guide).
-  predict() {
+  predict(): { pts: Point[]; land: Point | null } {
     const p = this.dropOrigin();
-    const pts = [{ x: p.x, y: p.y }];
+    const pts: Point[] = [{ x: p.x, y: p.y }];
     const dt = 1 / 60;
     for (let i = 0; i < 240; i++) {
       stepPresent(p, dt, 0);
@@ -289,7 +342,7 @@ export class Game {
   }
 
   // ---------------------------------------------------------------- render
-  render(ctx, alpha) {
+  render(ctx: CanvasRenderingContext2D, alpha: number): void {
     const T = this.theme, W = this.W, s = this.sleigh;
     const sx = lerp(s.prevX, s.x, alpha), sy = lerp(s.prevY, s.y, alpha);
     const camX = sx - W * this.sleighScreenX;

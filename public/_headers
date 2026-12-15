@@ -3,6 +3,9 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=()
 
+/
+  Cache-Control: no-cache
+
 /index.html
   Cache-Control: no-cache
 
@@ -10,11 +13,9 @@
   Content-Type: application/manifest+json
   Cache-Control: no-cache
 
-/js/*
-  Cache-Control: public, max-age=300, must-revalidate
-
-/css/*
-  Cache-Control: public, max-age=300, must-revalidate
+# Vite's hashed JS/CSS bundles: file names change whenever content changes.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
 
 /icons/*
   Cache-Control: public, max-age=604800

@@ -1,31 +1,53 @@
 // Entry point: canvas sizing, the fixed-timestep loop, screens/menus, HUD and persistence.
-import { Game, VIEW_H } from './game.js';
-import { LEVELS } from './levels.js';
-import { Input } from './input.js';
-import { unlockAudio, suspendAudio, resumeAudio, configureAudio, sfx } from './audio.js';
-import { loadSave, writeSave } from './save.js';
+import './style.css';
+import { Game, VIEW_H } from './game';
+import { LEVELS } from './levels';
+import { Input } from './input';
+import { unlockAudio, suspendAudio, resumeAudio, configureAudio, sfx } from './audio';
+import { loadSave, writeSave } from './save';
+import type { BestScore, LevelData, LevelResult, ModeKey, SettingKey } from './types';
+
+type State = 'title' | 'howto' | 'levels' | 'playing' | 'paused' | 'complete';
+type ScreenName = 'title' | 'howto' | 'levels' | 'pause' | 'complete';
+
+declare global {
+  interface Window {
+    /** Tiny hook for automated tests / debugging. */
+    __santa: { readonly state: State; readonly game: Game | null };
+  }
+}
 
 const STEP = 1 / 120;                 // fixed simulation step (120 Hz)
 const MAX_DPR = 3;
-const $ = (sel) => document.querySelector(sel);
-const fmt = (n) => Math.round(n).toLocaleString('en-US');
+/** querySelector that fails loudly: every selector used here exists in index.html. */
+function $<T extends Element = HTMLElement>(sel: string): T {
+  const el = document.querySelector<T>(sel);
+  if (!el) throw new Error(`Missing element: ${sel}`);
+  return el;
+}
+const fmt = (n: number): string => Math.round(n).toLocaleString('en-US');
+const level = (i: number): LevelData => {
+  const L = LEVELS[i];
+  if (!L) throw new Error(`No level ${i}`);
+  return L;
+};
 
-const canvas = $('#game');
-const ctx = canvas.getContext('2d');
+const canvas = $<HTMLCanvasElement>('#game');
+const ctx = canvas.getContext('2d') as CanvasRenderingContext2D; // a 2D context is always available for a fresh canvas
 const save = loadSave();
 configureAudio({ music: save.music, sfx: save.sfx, vibration: save.vibration });
 
 const input = new Input(canvas, (px) => (px * VIEW_H) / window.innerHeight);
 input.leftHanded = save.leftHanded;
 
-let state = 'title';                  // title | howto | levels | playing | paused | complete
-let game = null;                      // current level run
-let demo = new Game({ level: LEVELS[0], demo: true });
+let state: State = 'title';                  // title | howto | levels | playing | paused | complete
+let game: Game | null = null;                      // current level run
+const demo = new Game({ level: level(0), demo: true });
 let pendingLevel = 0;                 // level to start after the How-to screen
 let viewW = 844, renderScale = 1, portrait = false;
 
 // ------------------------------------------------------------------ sizing
-function resize() {
+function resize(): void {
   const cw = window.innerWidth, ch = window.innerHeight;
   const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
   canvas.width = Math.round(cw * dpr);
@@ -47,7 +69,7 @@ window.addEventListener('orientationchange', () => setTimeout(resize, 150));
 
 // ------------------------------------------------------------------ main loop
 let last = performance.now(), acc = 0;
-function frame(now) {
+function frame(now: number): void {
   const dt = Math.min((now - last) / 1000, 0.25);
   last = now;
   const world = (state === 'playing' || state === 'paused' || state === 'complete') && game ? game : demo;
@@ -63,8 +85,8 @@ function frame(now) {
 }
 
 // ------------------------------------------------------------------ screens
-const SCREENS = ['title', 'howto', 'levels', 'pause', 'complete'];
-function show(name) {
+const SCREENS: readonly ScreenName[] = ['title', 'howto', 'levels', 'pause', 'complete'];
+function show(name: ScreenName | 'playing'): void {
   state = name === 'pause' ? 'paused' : name;
   for (const s of SCREENS) $(`#screen-${s}`).classList.toggle('hidden', s !== name);
   $('#hud').classList.toggle('hidden', !(state === 'playing' || state === 'paused'));
@@ -73,15 +95,15 @@ function show(name) {
   if (name === 'levels') buildLevels();
 }
 
-function latestLevel() { return Math.min(save.unlocked, LEVELS.length) - 1; }
+function latestLevel(): number { return Math.min(save.unlocked, LEVELS.length) - 1; }
 
-function requestLevel(i) {
+function requestLevel(i: number): void {
   if (!save.seenHowTo) { pendingLevel = i; syncHowto(); show('howto'); return; }
   startLevel(i);
 }
 
-function startLevel(i) {
-  game = new Game({ level: LEVELS[i], levelIndex: i, mode: save.mode, aimGuide: save.aimGuide, input, onEnd: finishLevel });
+function startLevel(i: number): void {
+  game = new Game({ level: level(i), levelIndex: i, mode: save.mode, aimGuide: save.aimGuide, input, onEnd: finishLevel });
   game.resize(viewW);
   input.reset();
   hudCache = {};
@@ -89,19 +111,20 @@ function startLevel(i) {
   show('playing');
 }
 
-function pauseGame() {
-  if (state !== 'playing') return;
+function pauseGame(): void {
+  if (state !== 'playing' || !game) return;
   $('#pause-info').innerHTML = `${game.level.name} · ${game.clockText()}<br>${fmt(game.score)} points` +
     (game.comboMult() > 1 ? ` · combo x${game.comboMult()}` : '');
   syncSettings();
   show('pause');
 }
-function resumeGame() { if (state === 'paused' && !portrait) { acc = 0; show('playing'); } }
+function resumeGame(): void { if (state === 'paused' && !portrait) { acc = 0; show('playing'); } }
 
 // ------------------------------------------------------------------ HUD
-let hudCache = {};
-function setIf(key, val, fn) { if (hudCache[key] !== val) { hudCache[key] = val; fn(val); } }
-function updateHud(g) {
+type HudValue = number | string | boolean;
+let hudCache: Record<string, HudValue> = {};
+function setIf<V extends HudValue>(key: string, val: V, fn: (v: V) => void): void { if (hudCache[key] !== val) { hudCache[key] = val; fn(val); } }
+function updateHud(g: Game): void {
   setIf('score', g.score, (v) => { $('#hud-score').textContent = fmt(v); });
   setIf('combo', g.comboMult(), (v) => {
     const el = $('#hud-combo');
@@ -112,17 +135,17 @@ function updateHud(g) {
   setIf('clock', g.clockText(), (v) => { $('#hud-clock').textContent = v; });
   setIf('night', Math.round(g.nightFrac * 100), (v) => {
     $('#hud-night').style.width = `${v}%`;
-    $('.night-bar').setAttribute('aria-valuenow', v);
+    $('.night-bar').setAttribute('aria-valuenow', String(v));
   });
   setIf('windOn', g.mode.wind, (v) => $('#hud-wind').classList.toggle('hidden', !v));
   if (g.mode.wind) {
     setIf('wind', Math.round(g.wind / 5), () => {
-      const a = $('#wind-arrow');
+      const a = $<SVGSVGElement>('#wind-arrow');
       a.style.transform = `scaleX(${g.wind < 0 ? -1 : 1})`;
       a.style.opacity = String(0.35 + Math.min(1, Math.abs(g.wind) / 60) * 0.65);
     });
   }
-  setIf('coalLeft', g.coalLeft, (v) => { $('#coal-count').textContent = v; $('#btn-coal').disabled = v <= 0; $('#btn-coal').setAttribute('aria-label', `Coal, ${v} left`); });
+  setIf('coalLeft', g.coalLeft, (v) => { $('#coal-count').textContent = String(v); $<HTMLButtonElement>('#btn-coal').disabled = v <= 0; $('#btn-coal').setAttribute('aria-label', `Coal, ${v} left`); });
   setIf('coal', g.coal, (v) => {
     $('#btn-present').classList.toggle('on', !v); $('#btn-present').setAttribute('aria-pressed', String(!v));
     $('#btn-coal').classList.toggle('on', v); $('#btn-coal').setAttribute('aria-pressed', String(v));
@@ -138,15 +161,16 @@ function updateHud(g) {
 
 // ------------------------------------------------------------------ level end
 const STAR_PATH = 'M8 1 L10 6 L15 6 L11 9.5 L12.5 15 L8 11.5 L3.5 15 L5 9.5 L1 6 L6 6 Z';
-function starSvg(filled, size, extra = '') {
+function starSvg(filled: boolean, size: number, extra = ''): string {
   return filled
     ? `<svg aria-hidden="true" ${extra} width="${size}" height="${size}" viewBox="0 0 16 16"><path d="${STAR_PATH}" fill="#ffc94a" stroke="#c99a1f" stroke-width="0.6" stroke-linejoin="round"/></svg>`
     : `<svg aria-hidden="true" ${extra} width="${size}" height="${size}" viewBox="0 0 16 16"><path d="M8 1.8 L9.9 6.4 L14.6 6.4 L10.8 9.6 L12.2 14.3 L8 11.6 L3.8 14.3 L5.2 9.6 L1.4 6.4 L6.1 6.4 Z" fill="none" stroke="#c9d4f5" stroke-width="1" stroke-linejoin="round"/></svg>`;
 }
 
-function finishLevel(res) {
-  const L = LEVELS[res.levelIndex];
-  const prev = save.best[L.id] || { score: 0, stars: 0 };
+function finishLevel(res: LevelResult): void {
+  if (!game) return;
+  const L = level(res.levelIndex);
+  const prev: BestScore = save.best[L.id] || { score: 0, stars: 0 };
   const newBest = res.score > prev.score;
   save.best[L.id] = { score: Math.max(prev.score, res.score), stars: Math.max(prev.stars, res.stars) };
   if (res.stars >= 1) save.unlocked = Math.max(save.unlocked, Math.min(LEVELS.length, res.levelIndex + 2));
@@ -163,7 +187,8 @@ function finishLevel(res) {
   $('#done-points').textContent = fmt(res.score);
   $('#done-newbest').classList.toggle('hidden', !newBest || res.score === 0);
 
-  const rows = [
+  // [name, detail, value, detail is raw HTML, value class]
+  const rows: [string, string, number, boolean?, string?][] = [
     ['Chimneys', `${st.chimneys} × 200`, st.chimneyPts],
     ['Perfects', `${st.perfects} × 300`, st.perfectPts],
     ['Combo bonus', `<span class="chip">best x${Math.min(4, Math.max(1, st.bestCombo))}</span>`, st.comboPts, true],
@@ -188,13 +213,13 @@ function finishLevel(res) {
   const hasNext = res.levelIndex + 1 < LEVELS.length && save.unlocked > res.levelIndex + 1;
   const next = $('#btn-next');
   next.classList.toggle('hidden', !hasNext);
-  if (hasNext) next.setAttribute('aria-label', `Next: ${LEVELS[res.levelIndex + 1].name}`);
+  if (hasNext) next.setAttribute('aria-label', `Next: ${level(res.levelIndex + 1).name}`);
   $('#btn-retry').className = hasNext ? 'btn btn-cream' : 'btn btn-red';
   show('complete');
 }
 
 // ------------------------------------------------------------------ title / levels
-function refreshTitle() {
+function refreshTitle(): void {
   const best = Math.max(0, ...Object.values(save.best).map((b) => b.score));
   $('#title-best').classList.toggle('hidden', best <= 0);
   $('#title-best-text').textContent = `Best ${fmt(best)}`;
@@ -204,12 +229,12 @@ function refreshTitle() {
   syncMode();
 }
 
-function syncMode() {
-  document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === save.mode)));
+function syncMode(): void {
+  document.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === save.mode)));
 }
 
 // Small round icons for each stop on the route.
-const LEVEL_ICONS = {
+const LEVEL_ICONS: Record<string, string> = {
   village: '<rect x="0" y="52" width="72" height="20" fill="#f4f7ff"/><rect x="18" y="34" width="30" height="22" fill="#7a3b2e"/><path d="M13 36 L33 20 L53 36 Z" fill="#f4f7ff"/><rect x="38" y="20" width="6" height="10" fill="#5c2b22"/><rect x="24" y="42" width="8" height="8" fill="#ffc94a"/><path d="M54 56 L60 40 L66 56 Z" fill="#1f6f50"/>',
   mountain: '<path d="M-4 60 L24 18 L40 40 L50 28 L78 60 Z" fill="#2f5d8a"/><path d="M24 18 L31 29 L26 27 L20 31 L17 29 Z M50 28 L56 37 L50 35 L46 37 Z" fill="#f4f7ff"/><rect x="0" y="56" width="72" height="16" fill="#f4f7ff"/><rect x="40" y="44" width="16" height="12" fill="#7a3b2e"/><path d="M37 46 L48 38 L59 46 Z" fill="#f4f7ff"/>',
   city: '<rect x="8" y="24" width="16" height="36" fill="#2f5d8a"/><rect x="28" y="12" width="18" height="48" fill="#5b4a7a"/><rect x="50" y="30" width="14" height="30" fill="#24476b"/><g fill="#ffc94a"><rect x="12" y="30" width="4" height="4"/><rect x="33" y="20" width="4" height="4"/><rect x="38" y="34" width="4" height="4"/><rect x="54" y="38" width="4" height="4"/></g><rect x="0" y="58" width="72" height="14" fill="#f4f7ff"/>',
@@ -218,7 +243,7 @@ const LEVEL_ICONS = {
 };
 const LOCK = '<span class="lock" aria-hidden="true"><svg width="14" height="16" viewBox="0 0 14 16"><path d="M3.5 7 V5 a3.5 3.5 0 0 1 7 0 V7" stroke="#c9d4f5" stroke-width="2" fill="none"/><rect x="1" y="7" width="12" height="8" rx="2" fill="#c9d4f5"/></svg></span>';
 
-function buildLevels() {
+function buildLevels(): void {
   const wrap = $('#level-stops');
   wrap.innerHTML = '';
   let total = 0;
@@ -230,11 +255,11 @@ function buildLevels() {
     const el = document.createElement('button');
     el.className = 'stop' + (locked ? ' locked' : '') + (current ? ' current' : '');
     el.disabled = locked;
-    el.setAttribute('aria-label', locked ? `${L.name}, locked. Finish ${LEVELS[i - 1].name} to open`
+    el.setAttribute('aria-label', locked ? `${L.name}, locked. Finish ${level(i - 1).name} to open`
       : `${L.name}, ${best.stars} of 3 stars${best.score ? `, best ${fmt(best.score)}` : ''}. Play`);
     el.innerHTML =
       (current ? '<span class="flag" aria-hidden="true">Next stop</span>' : '') +
-      `<span class="disc"><svg aria-hidden="true" width="72" height="72" viewBox="0 0 72 72">${LEVEL_ICONS[L.id]}</svg></span>` +
+      `<span class="disc"><svg aria-hidden="true" width="72" height="72" viewBox="0 0 72 72">${LEVEL_ICONS[L.id] ?? ''}</svg></span>` +
       (locked ? LOCK : '') +
       `<span class="name">${L.name}</span>` +
       `<span class="stars" aria-hidden="true">${[0, 1, 2].map((k) => starSvg(k < best.stars, 16)).join('')}</span>` +
@@ -246,21 +271,23 @@ function buildLevels() {
 }
 
 // ------------------------------------------------------------------ settings
-function syncSettings() {
-  document.querySelectorAll('.switch-row').forEach((b) => b.setAttribute('aria-checked', String(!!save[b.dataset.setting])));
+// data-setting attributes in index.html name boolean SaveData keys.
+const settingOf = (b: HTMLElement): SettingKey => b.dataset.setting as SettingKey;
+function syncSettings(): void {
+  document.querySelectorAll<HTMLElement>('.switch-row').forEach((b) => b.setAttribute('aria-checked', String(!!save[settingOf(b)])));
   syncMode();
 }
-function applySettings() {
+function applySettings(): void {
   configureAudio({ music: save.music, sfx: save.sfx, vibration: save.vibration });
   input.leftHanded = save.leftHanded;
   $('#hud').classList.toggle('lefty', save.leftHanded);
   $('#howto-side').textContent = save.leftHanded ? 'Use the right side.' : 'Use the left side.';
   writeSave(save);
 }
-function syncHowto() { $('#btn-aimguide').setAttribute('aria-pressed', String(save.aimGuide)); }
+function syncHowto(): void { $('#btn-aimguide').setAttribute('aria-pressed', String(save.aimGuide)); }
 
 // ------------------------------------------------------------------ wiring
-const on = (sel, ev, fn) => $(sel).addEventListener(ev, fn);
+const on = (sel: string, ev: string, fn: (e: Event) => void): void => $(sel).addEventListener(ev, fn);
 on('#btn-play', 'click', () => { sfx.click(); requestLevel(latestLevel()); });
 on('#btn-levels', 'click', () => { sfx.click(); show('levels'); });
 on('#btn-levels-back', 'click', () => { sfx.click(); show('title'); });
@@ -270,19 +297,19 @@ on('#btn-sound', 'click', () => {
   const nowOn = !(save.music || save.sfx);
   save.music = nowOn; save.sfx = nowOn; applySettings(); refreshTitle(); sfx.click();
 });
-document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => {
-  save.mode = b.dataset.mode; writeSave(save); syncMode(); sfx.click();
+document.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.addEventListener('click', () => {
+  save.mode = b.dataset.mode as ModeKey; // data-mode is 'elf' | 'santa' in index.html writeSave(save); syncMode(); sfx.click();
 }));
-document.querySelectorAll('.switch-row').forEach((b) => b.addEventListener('click', () => {
-  const k = b.dataset.setting; save[k] = !save[k]; applySettings(); syncSettings(); sfx.click();
+document.querySelectorAll<HTMLElement>('.switch-row').forEach((b) => b.addEventListener('click', () => {
+  const k = settingOf(b); save[k] = !save[k]; applySettings(); syncSettings(); sfx.click();
 }));
 
 on('#btn-pause', 'click', () => { sfx.click(); pauseGame(); });
 on('#btn-resume', 'click', () => { sfx.click(); resumeGame(); });
-on('#btn-restart', 'click', () => { sfx.click(); startLevel(game.levelIndex); });
+on('#btn-restart', 'click', () => { sfx.click(); if (game) startLevel(game.levelIndex); });
 on('#btn-quit', 'click', () => { sfx.click(); game = null; show('levels'); });
-on('#btn-next', 'click', () => { sfx.click(); startLevel(game.levelIndex + 1); });
-on('#btn-retry', 'click', () => { sfx.click(); startLevel(game.levelIndex); });
+on('#btn-next', 'click', () => { sfx.click(); if (game) startLevel(game.levelIndex + 1); });
+on('#btn-retry', 'click', () => { sfx.click(); if (game) startLevel(game.levelIndex); });
 on('#btn-done-levels', 'click', () => { sfx.click(); game = null; show('levels'); });
 
 // DROP fires on pointerdown for responsiveness
