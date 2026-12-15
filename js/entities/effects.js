@@ -8,26 +8,44 @@ export function spawnBurst(list, x, y, colors, n = 14, speed = 160) {
   }
 }
 
+// Chimney-hit sparkle: short gold rays shooting out of the chimney (as in the mockup).
+export function spawnRays(list, x, y, color, n = 5) {
+  for (let i = 0; i < n; i++) {
+    const a = -Math.PI / 2 + (i - (n - 1) / 2) * 0.6;
+    list.push({ ray: true, x, y, a, life: 0, max: 0.45, color });
+  }
+}
+
 export function updateParticles(list, dt) {
   for (let i = list.length - 1; i >= 0; i--) {
     const p = list[i];
     p.life += dt;
     if (p.life >= p.max) { list.splice(i, 1); continue; }
+    if (p.ray) continue;
     p.vy += p.grav * dt; p.x += p.vx * dt; p.y += p.vy * dt;
   }
 }
 
 export function drawParticles(ctx, list) {
+  ctx.lineCap = 'round';
   for (const p of list) {
     ctx.globalAlpha = 1 - p.life / p.max;
+    if (p.ray) {
+      const k = p.life / p.max, r0 = 10 + k * 18, r1 = r0 + 12 - k * 6;
+      ctx.strokeStyle = p.color; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(p.x + Math.cos(p.a) * r0, p.y + Math.sin(p.a) * r0);
+      ctx.lineTo(p.x + Math.cos(p.a) * r1, p.y + Math.sin(p.a) * r1); ctx.stroke();
+      continue;
+    }
     ctx.fillStyle = p.color;
     ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
   }
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = 1; ctx.lineCap = 'butt';
 }
 
-export function spawnText(list, x, y, text, color, size = 18) {
-  list.push({ x, y, text, color, size, life: 0, max: 1.1 });
+// Floating score text: big number plus optional small caption ("PERFECT x2").
+export function spawnText(list, x, y, text, color, size = 18, sub = '') {
+  list.push({ x, y, text, color, size, sub, life: 0, max: 1.1 });
 }
 
 export function updateTexts(list, dt) {
@@ -47,6 +65,11 @@ export function drawTexts(ctx, list, theme) {
     ctx.font = `800 ${Math.round(t.size * pop)}px ${theme.fontTitle}`;
     ctx.lineWidth = 4; ctx.strokeStyle = theme.sky; ctx.strokeText(t.text, t.x, t.y);
     ctx.fillStyle = t.color; ctx.fillText(t.text, t.x, t.y);
+    if (t.sub) {
+      ctx.font = `800 13px ${theme.fontUi}`;
+      ctx.lineWidth = 3; ctx.strokeText(t.sub, t.x, t.y + t.size * 0.62 + 4);
+      ctx.fillStyle = theme.text; ctx.fillText(t.sub, t.x, t.y + t.size * 0.62 + 4);
+    }
   }
   ctx.globalAlpha = 1;
 }
@@ -65,6 +88,21 @@ export function updateSnow(flakes, dt, W, H, scroll, wind) {
     if (f.y > 1) { f.y -= 1; f.x = Math.random(); }
     if (f.x < 0) f.x += 1; else if (f.x > 1) f.x -= 1;
   }
+}
+
+// Horizontal streaks that show wind strength/direction.
+export function drawWindStreaks(ctx, W, H, time, wind, theme) {
+  const k = Math.min(1, Math.abs(wind) / 50);
+  if (k < 0.1) return;
+  ctx.strokeStyle = theme.windStreak; ctx.lineWidth = 2; ctx.lineCap = 'round';
+  ctx.globalAlpha = k;
+  for (let i = 0; i < 6; i++) {
+    const speed = 240 * Math.sign(wind);
+    const x = (((i * 173 + time * speed) % (W + 80)) + W + 80) % (W + 80) - 40;
+    const y = 60 + ((i * 97) % 200);
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 26 + i * 4, y); ctx.stroke();
+  }
+  ctx.globalAlpha = 1; ctx.lineCap = 'butt';
 }
 
 export function drawSnow(ctx, flakes, W, H, theme) {

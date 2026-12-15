@@ -1,7 +1,7 @@
 // Presents and coal lumps: ballistic projectiles.
 import { roundRect } from '../util.js';
 
-export const PRESENT_R = 7;     // collision half-size
+export const PRESENT_R = 8;     // collision half-size
 export const GRAVITY = 620;     // units/s^2
 
 export function createPresent(x, y, vx, vy, kind, color) {
@@ -16,16 +16,19 @@ export function stepPresent(p, dt, wind) {
   p.y += p.vy * dt;
 }
 
+const COAL = new Path2D('M-8 2 L-5 -5 L2 -7 L8 -2 L7 6 L-2 8 Z');
+const BOW = new Path2D('M0 -8 q-7 -7 -8 -1 Z M0 -8 q7 -7 8 -1 Z');
+
 export function drawPresent(ctx, x, y, rot, p, theme) {
   ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
   if (p.kind === 'coal') {
-    ctx.fillStyle = theme.coal;
-    ctx.beginPath(); ctx.moveTo(-7, 2); ctx.lineTo(-4, -6); ctx.lineTo(4, -7); ctx.lineTo(8, 0); ctx.lineTo(3, 7); ctx.lineTo(-5, 6); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = theme.coalShine; ctx.fillRect(-2, -4, 3, 2);
+    ctx.fillStyle = theme.coal; ctx.fill(COAL);
+    ctx.strokeStyle = theme.coalEdge; ctx.lineWidth = 1.5; ctx.lineJoin = 'round'; ctx.stroke(COAL);
+    ctx.strokeStyle = theme.coalShine; ctx.beginPath(); ctx.moveTo(-3, -2); ctx.lineTo(1, -3); ctx.stroke();
   } else {
-    ctx.fillStyle = p.color; roundRect(ctx, -7, -7, 14, 14, 2.5); ctx.fill();
-    ctx.fillStyle = theme.ribbon; ctx.fillRect(-1.5, -7, 3, 14); ctx.fillRect(-7, -1.5, 14, 3);
-    ctx.beginPath(); ctx.ellipse(-3, -8, 3, 2, -0.5, 0, Math.PI * 2); ctx.ellipse(3, -8, 3, 2, 0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = p.color; roundRect(ctx, -8, -8, 16, 16, 2); ctx.fill();
+    ctx.fillStyle = theme.ribbon; ctx.fillRect(-2, -8, 4, 16); ctx.fillRect(-8, -2, 16, 4);
+    ctx.fill(BOW);
   }
   ctx.restore();
 }

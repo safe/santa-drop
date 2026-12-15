@@ -23,7 +23,8 @@ function ridge(ctx, camX, W, groundY, factor, base, amp, freq, color, peaky) {
   ctx.lineTo(W, groundY); ctx.closePath(); ctx.fill();
 }
 
-export function drawBackdrop(ctx, bd, camX, W, H, groundY, time, theme) {
+// moon: { x: fraction of width, y, r } so menus can place it clear of the UI.
+export function drawBackdrop(ctx, bd, camX, W, H, groundY, time, theme, moon = { x: 0.83, y: 112, r: 30 }) {
   ctx.fillStyle = theme.sky; ctx.fillRect(0, 0, W, H);
 
   if (bd.style === 'aurora') {
@@ -36,23 +37,24 @@ export function drawBackdrop(ctx, bd, camX, W, H, groundY, time, theme) {
     }
   }
 
-  ctx.fillStyle = theme.skyStar;
+  ctx.fillStyle = theme.star;
   for (const s of bd.stars) {
-    ctx.globalAlpha = 0.5 + 0.5 * Math.sin(time * 2 + s.tw);
-    ctx.fillRect(((s.x * W - camX * 0.02) % W + W) % W, s.y * H, s.r, s.r);
+    ctx.globalAlpha = 0.55 + 0.3 * Math.sin(time * 2 + s.tw);
+    ctx.beginPath(); ctx.arc(((s.x * W - camX * 0.02) % W + W) % W, s.y * H, s.r, 0, Math.PI * 2); ctx.fill();
   }
   ctx.globalAlpha = 1;
 
-  // moon
-  const mx = W * 0.8, my = 66;
-  ctx.fillStyle = theme.moonGlow; ctx.beginPath(); ctx.arc(mx, my, 52, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = theme.moon; ctx.beginPath(); ctx.arc(mx, my, 30, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = theme.sky; ctx.beginPath(); ctx.arc(mx + 12, my - 8, 26, 0, Math.PI * 2); ctx.fill();
+  // full moon with two craters (mockup style)
+  const mx = W * moon.x, my = moon.y, mr = moon.r;
+  ctx.fillStyle = theme.moon; ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = theme.moonCrater;
+  ctx.beginPath(); ctx.arc(mx - mr * 0.33, my - mr * 0.27, mr * 0.18, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(mx + mr * 0.33, my + mr * 0.33, mr * 0.12, 0, Math.PI * 2); ctx.fill();
 
   switch (bd.style) {
     case 'mountains':
       ridge(ctx, camX, W, groundY, 0.08, 120, 90, 0.006, theme.hillFar, true);
-      ridge(ctx, camX, W, groundY, 0.2, 40, 30, 0.012, theme.hill, false);
+      ridge(ctx, camX, W, groundY, 0.25, 48, 16, 0.006, theme.hill, false);
       break;
     case 'skyline': {
       ctx.fillStyle = theme.skyline;
@@ -69,15 +71,20 @@ export function drawBackdrop(ctx, bd, camX, W, H, groundY, time, theme) {
     }
     case 'dunes':
       ridge(ctx, camX, W, groundY, 0.1, 50, 25, 0.005, theme.hillFar, false);
-      ridge(ctx, camX, W, groundY, 0.25, 20, 18, 0.009, theme.hill, false);
+      ridge(ctx, camX, W, groundY, 0.25, 40, 16, 0.006, theme.hill, false);
       break;
     default:
-      ridge(ctx, camX, W, groundY, 0.1, 70, 30, 0.007, theme.hillFar, false);
-      ridge(ctx, camX, W, groundY, 0.25, 30, 22, 0.011, theme.hill, false);
+      ridge(ctx, camX, W, groundY, 0.25, 48, 16, 0.006, theme.hill, false);
   }
 }
 
-export function drawGround(ctx, W, H, groundY, theme) {
-  ctx.fillStyle = theme.ground; ctx.fillRect(0, groundY, W, H - groundY);
-  ctx.fillStyle = theme.groundEdge; ctx.fillRect(0, groundY, W, 3);
+// Snow (or sand) ground with a gentle wavy top edge that scrolls with the world.
+export function drawGround(ctx, camX, W, H, groundY, theme) {
+  ctx.fillStyle = theme.ground;
+  ctx.beginPath(); ctx.moveTo(0, H);
+  for (let sx = 0; sx <= W + 20; sx += 20) {
+    const wx = (sx + camX) * 0.006;
+    ctx.lineTo(sx, groundY - 4 + Math.sin(wx) * 3 + Math.sin(wx * 2.7) * 1.5);
+  }
+  ctx.lineTo(W + 20, H); ctx.closePath(); ctx.fill();
 }

@@ -33,7 +33,7 @@ export function generateHouses(level, rng, length, groundY, chimneyW, theme) {
     // decor between this house and the next
     const gap = rand(rng, level.gap[0], level.gap[1]);
     if (level.decor !== 'none' && gap > 50) {
-      const n = Math.floor(gap / 45);
+      const n = Math.floor((gap - 50) / 45);
       for (let i = 0; i < n; i++) {
         if (rng() < 0.6) decor.push({ x: x + w + 22 + i * 45 + rand(rng, -6, 6), s: rand(rng, 0.7, 1.15), type: level.decor });
       }

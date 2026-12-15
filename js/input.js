@@ -1,5 +1,5 @@
 // Unified touch / mouse / keyboard input.
-//  - Drag on the left ~55% of the screen: relative altitude control (accumulated in logical units).
+//  - Drag on the left ~55% of the screen (right side when left-handed): relative altitude control (accumulated in logical units).
 //  - Tap on the right side or the DROP button: drop.
 //  - Keys: Up/Down/W/S fly, Space drop, C coal toggle, P/Esc pause.
 export class Input {
@@ -10,6 +10,7 @@ export class Input {
     this.axis = 0;                // keyboard axis -1..1
     this.drops = 0;               // queued drop requests
     this.enabled = false;
+    this.leftHanded = false;      // swaps the drag zone and the tap-to-drop zone
     this.handlers = { pause: null, coal: null };
     this._drag = null;            // { id, lastY }
     this._keys = new Set();
@@ -26,7 +27,8 @@ export class Input {
   _down(e) {
     if (!this.enabled) return;
     e.preventDefault();
-    if (e.clientX < window.innerWidth * 0.55) {
+    const fx = e.clientX / window.innerWidth;
+    if (this.leftHanded ? fx > 0.45 : fx < 0.55) {
       this._drag = { id: e.pointerId, lastY: e.clientY };
       try { this.surface.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
     } else {

@@ -27,7 +27,7 @@ export const LEVELS = [
   {
     id: 'city', name: 'Big City', seed: 3623,
     speed: 160, duration: 70,
-    houseW: [80, 130], houseH: [100, 190], roofH: [0, 0], gap: [30, 90], flat: true,
+    houseW: [80, 130], houseH: [100, 190], roofH: [0, 0], gap: [50, 100], flat: true,
     naughty: 0.15, awake: 0.15, wind: 45,
     stars: [2500, 6000, 11000],
     backdrop: 'skyline', decor: 'none',

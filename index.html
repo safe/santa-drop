@@ -10,114 +10,275 @@
   <meta name="theme-color" content="#0e1a3d">
   <meta name="format-detection" content="telephone=no">
   <title>Santa Drop</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@800&family=Nunito:wght@600;800&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@600;800&display=swap">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <div id="app">
-    <canvas id="game" aria-label="Santa Drop game"></canvas>
+<div id="app">
+  <canvas id="game"></canvas>
 
-    <!-- In-game HUD -->
+  <!-- All DOM UI lives in #ui, laid out in 390px-tall design units and scaled to the screen by main.js -->
+  <div id="ui">
+
+    <!-- ============ In-game HUD ============ -->
     <div id="hud" class="hidden">
-      <div class="hud-left">
-        <div class="pill score"><span class="label">Score</span><span id="hud-score">0</span></div>
-        <div class="pill combo" id="hud-combo" hidden>x2</div>
+      <div class="hud-score">
+        <div>
+          <div class="hud-label">SCORE</div>
+          <div class="hud-num" id="hud-score">0</div>
+        </div>
+        <div class="combo-pill hidden" id="hud-combo" aria-live="polite">x2</div>
       </div>
-      <div class="hud-center">
-        <div class="pill clock"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path d="M10.5 1.5 A6.5 6.5 0 1 0 14.5 10 A5 5 0 0 1 10.5 1.5 Z" fill="#fff3c4"/></svg><span id="hud-clock">10:00 PM</span></div>
-        <div class="wind" id="hud-wind" hidden><span class="label">Wind</span><span id="hud-wind-arrow"></span></div>
+
+      <div class="hud-clock">
+        <div class="clock-pill">
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14"><path d="M10 1 A6 6 0 1 0 13 10 A5 5 0 1 1 10 1 Z" fill="#fff3c4"/></svg>
+          <span id="hud-clock">10:00 PM</span>
+        </div>
+        <div class="night-bar" role="progressbar" aria-label="Night until dawn" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="night-fill" id="hud-night"></div>
+          <svg aria-hidden="true" class="sun" width="12" height="12" viewBox="0 0 12 12"><circle cx="6" cy="6" r="3" fill="#ffc94a"/><path d="M6 0 V1.5 M6 10.5 V12 M0 6 H1.5 M10.5 6 H12" stroke="#ffc94a" stroke-width="1.5"/></svg>
+        </div>
       </div>
+
       <div class="hud-right">
-        <button class="icon-btn" id="btn-pause" aria-label="Pause">
-          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18"><rect x="3" y="2" width="4" height="14" rx="1.5" fill="#fff8ec"/><rect x="11" y="2" width="4" height="14" rx="1.5" fill="#fff8ec"/></svg>
+        <div class="wind-pill hidden" id="hud-wind">Wind
+          <svg aria-hidden="true" id="wind-arrow" width="22" height="12" viewBox="0 0 22 12"><path d="M1 6 H18 M13 1 L19 6 L13 11" stroke="#fff8ec" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <button class="round-btn" id="btn-pause" aria-label="Pause">
+          <svg aria-hidden="true" width="16" height="18" viewBox="0 0 16 18"><rect x="2" y="1" width="4" height="16" rx="1.5" fill="#fff8ec"/><rect x="10" y="1" width="4" height="16" rx="1.5" fill="#fff8ec"/></svg>
         </button>
       </div>
-      <div class="hud-actions">
-        <button class="coal-btn" id="btn-coal" aria-pressed="false" aria-label="Toggle coal">
-          <span class="swatch"></span><span id="coal-label">Present</span>
-        </button>
-        <button class="drop-btn" id="btn-drop" aria-label="Drop">
-          <span class="cooldown" id="drop-cooldown"></span><span>DROP</span>
+
+      <div class="drag-strip" aria-hidden="true">
+        <svg width="20" height="12" viewBox="0 0 20 12"><path d="M2 10 L10 2 L18 10" stroke="#fff8ec" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="0.75"/></svg>
+        <div class="knob" id="drag-knob"></div>
+        <svg width="20" height="12" viewBox="0 0 20 12"><path d="M2 2 L10 10 L18 2" stroke="#fff8ec" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="0.75"/></svg>
+      </div>
+
+      <div class="drop-group">
+        <div class="ammo" role="group" aria-label="What to drop">
+          <button class="ammo-btn on" id="btn-present" aria-label="Present" aria-pressed="true">
+            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 22 22"><rect x="3" y="8" width="16" height="12" rx="1.5" fill="#d7263d"/><rect x="2" y="6" width="18" height="4" rx="1" fill="#8f1426"/><rect x="9.5" y="6" width="3" height="14" fill="#0e1a3d"/><path d="M11 6 q-6 -6 -6 -1 Z M11 6 q6 -6 6 -1 Z" fill="#0e1a3d"/></svg>
+          </button>
+          <button class="ammo-btn" id="btn-coal" aria-label="Coal" aria-pressed="false">
+            <svg aria-hidden="true" width="22" height="20" viewBox="0 0 22 20"><path d="M3 12 L6 5 L13 3 L19 8 L18 16 L9 18 Z" fill="#3b3f4f" stroke="#c9d4f5" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 8 L12 7" stroke="#8a90a6" stroke-width="1.5" stroke-linecap="round"/></svg>
+            <span class="badge" id="coal-count">3</span>
+          </button>
+        </div>
+        <button class="drop-btn" id="btn-drop" aria-label="Drop present">
+          <svg aria-hidden="true" width="30" height="28" viewBox="0 0 30 28"><rect x="4" y="11" width="22" height="16" rx="2" fill="#fff8ec"/><rect x="2" y="7" width="26" height="6" rx="1.5" fill="#fff8ec"/><rect x="13" y="7" width="4" height="20" fill="#ffc94a"/><path d="M15 7 q-9 -9 -9 -1 Z M15 7 q9 -9 9 -1 Z" fill="#ffc94a"/></svg>
+          <span>DROP</span>
+          <span class="cooldown" id="drop-cooldown"></span>
         </button>
       </div>
-      <div class="drag-hint" id="drag-hint">Drag here to fly up and down</div>
     </div>
 
-    <!-- Title -->
+    <!-- ============ Title ============ -->
     <section class="screen" id="screen-title">
-      <div class="panel title-panel">
-        <h1>Santa Drop</h1>
-        <p class="tagline">Deliver every present before dawn</p>
-        <div class="row">
-          <button class="btn btn-red btn-big" id="btn-play">
-            <svg aria-hidden="true" width="18" height="20" viewBox="0 0 18 20"><path d="M2 2 L16 10 L2 18 Z" fill="#fff"/></svg>Play
-          </button>
-          <button class="btn btn-blue" id="btn-levels">Levels</button>
-        </div>
-        <div class="mode" role="radiogroup" aria-label="Difficulty">
-          <button class="mode-opt" role="radio" data-mode="elf" aria-checked="true">Elf<small>Big chimneys, aim guide</small></button>
-          <button class="mode-opt" role="radio" data-mode="santa" aria-checked="false">Santa<small>Wind, penalties</small></button>
-        </div>
+      <div class="title-block">
+        <h1>Santa<br>Drop</h1>
+        <p>Every chimney counts. Dawn comes at 6:00.</p>
       </div>
-      <button class="icon-btn corner" id="btn-mute" aria-label="Sound on" aria-pressed="false">
-        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#fff8ec" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8 H6 L10 4 V16 L6 12 H3 Z" fill="#fff8ec"/><path class="wave" d="M13 7 Q15 10 13 13"/><path class="wave" d="M15.5 5 Q19 10 15.5 15"/></svg>
-      </button>
-    </section>
-
-    <!-- Level select -->
-    <section class="screen hidden" id="screen-levels">
-      <div class="panel wide">
-        <h2>Choose a stop</h2>
-        <div class="level-grid" id="level-grid"></div>
-        <button class="btn btn-blue" id="btn-levels-back">Back</button>
+      <div class="title-buttons">
+        <button class="btn btn-red btn-lg" id="btn-play">
+          <svg aria-hidden="true" width="18" height="20" viewBox="0 0 18 20"><path d="M2 2 L16 10 L2 18 Z" fill="#fff"/></svg>Play</button>
+        <button class="btn btn-cream" id="btn-levels">Levels</button>
+      </div>
+      <div class="segmented title-mode" role="group" aria-label="Difficulty">
+        <button data-mode="elf" aria-pressed="true">Elf mode</button>
+        <button data-mode="santa" aria-pressed="false">Santa mode</button>
+      </div>
+      <div class="title-top">
+        <div class="pill hidden" id="title-best">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path d="M8 1 L10 6 L15 6 L11 9.5 L12.5 15 L8 11.5 L3.5 15 L5 9.5 L1 6 L6 6 Z" fill="#ffc94a"/></svg>
+          <span id="title-best-text">Best 0</span>
+        </div>
+        <button class="round-btn" id="btn-sound" aria-label="Sound on" aria-pressed="true">
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#fff8ec" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8 H6 L10 4 V16 L6 12 H3 Z"/><path class="wave" d="M13 7 Q15 10 13 13"/><path class="wave" d="M15.5 5 Q19 10 15.5 15"/><path class="mute-x" d="M13 7 L18 13 M18 7 L13 13"/></svg>
+        </button>
       </div>
     </section>
 
-    <!-- Pause -->
-    <section class="screen hidden" id="screen-pause">
-      <div class="panel">
-        <h2>Paused</h2>
-        <div class="col">
-          <button class="btn btn-red btn-big" id="btn-resume">Resume</button>
-          <button class="btn btn-blue" id="btn-restart">Restart level</button>
-          <button class="btn btn-blue" id="btn-quit">Level select</button>
-        </div>
+    <!-- ============ How to play (first play) ============ -->
+    <section class="screen dim hidden" id="screen-howto">
+      <h1 class="howto-title">How to play</h1>
+      <ol class="howto-cards">
+        <li>
+          <span class="num">1</span>
+          <svg aria-hidden="true" width="120" height="96" viewBox="0 0 120 96">
+            <path d="M30 14 V82" stroke="#c9d4f5" stroke-width="3" stroke-dasharray="2 7" stroke-linecap="round"/>
+            <path d="M22 22 L30 12 L38 22 M22 74 L30 84 L38 74" stroke="#fff8ec" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="30" cy="48" r="11" fill="#ffd9c2"/><circle cx="30" cy="48" r="17" fill="none" stroke="#ffc94a" stroke-width="2.5" opacity="0.7"/>
+            <g transform="translate(64 40)">
+              <path d="M0 -10 H6 V0 H36 Q46 0 44 8 Q42 14 34 14 H4 Q-4 14 -4 6 Z" fill="#d7263d"/>
+              <path d="M-6 19 H40 q6 0 8 -5" stroke="#ffc94a" stroke-width="3" fill="none" stroke-linecap="round"/>
+              <circle cx="20" cy="-6" r="8" fill="#d7263d"/><circle cx="21" cy="-16" r="5.5" fill="#ffd9c2"/>
+              <path d="M16 -19 L12 -30 L26 -19 Z" fill="#d7263d"/>
+            </g>
+          </svg>
+          <div class="card-title">Drag to fly up and down</div>
+          <div class="card-sub" id="howto-side">Use the left side.</div>
+        </li>
+        <li>
+          <span class="num">2</span>
+          <svg aria-hidden="true" width="140" height="96" viewBox="0 0 140 96">
+            <path d="M14 14 H30 Q38 14 37 20 Q36 24 30 24 H16 Q10 24 10 19 Z" fill="#d7263d"/>
+            <path d="M8 28 H32 q5 0 6 -4" stroke="#ffc94a" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+            <path d="M30 30 Q70 30 100 66" stroke="#fff8ec" stroke-width="3" stroke-dasharray="1 7" stroke-linecap="round" fill="none"/>
+            <g transform="translate(62 38) rotate(18)"><rect x="-7" y="-7" width="14" height="14" rx="2" fill="#d7263d"/><rect x="-1.5" y="-7" width="3" height="14" fill="#ffc94a"/></g>
+            <path d="M78 84 L104 62 L130 84 Z" fill="#f4f7ff"/><rect x="96" y="58" width="12" height="18" fill="#7a3b2e"/><rect x="93" y="54" width="18" height="6" fill="#f4f7ff"/>
+            <rect x="82" y="84" width="44" height="10" fill="#7a3b2e"/>
+            <path d="M14 40 H44 M38 35 L45 40 L38 45" stroke="#ffc94a" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
+          </svg>
+          <div class="card-title">Tap DROP early</div>
+          <div class="card-sub">Presents keep flying forward.</div>
+        </li>
+        <li>
+          <span class="num">3</span>
+          <svg aria-hidden="true" width="130" height="96" viewBox="0 0 130 96">
+            <path d="M58 12 L64 6 L72 8 L74 16 L67 21 L59 19 Z" fill="#3b3f4f" stroke="#c9d4f5" stroke-width="1.5" stroke-linejoin="round"/>
+            <path d="M66 26 V34 M60 26 L58 32 M72 26 L74 32" stroke="#c9d4f5" stroke-width="2" stroke-linecap="round" opacity="0.6"/>
+            <path d="M30 56 L66 34 L102 56 Z" fill="#f4f7ff"/><rect x="76" y="34" width="12" height="16" fill="#433660"/>
+            <rect x="38" y="56" width="56" height="38" fill="#5b4a7a"/>
+            <rect x="6" y="54" width="3" height="40" fill="#5c2b22"/>
+            <rect x="0" y="46" width="36" height="24" rx="3" fill="#f4f7ff" stroke="#5c2b22" stroke-width="2"/>
+            <circle cx="12" cy="56" r="1.8" fill="#0e1a3d"/><circle cx="24" cy="56" r="1.8" fill="#0e1a3d"/>
+            <path d="M9 51 L15 53 M27 51 L21 53" stroke="#0e1a3d" stroke-width="1.6" stroke-linecap="round"/>
+            <path d="M11 64 Q18 58 25 64" stroke="#0e1a3d" stroke-width="2" fill="none" stroke-linecap="round"/>
+          </svg>
+          <div class="card-title">Coal for grumpy houses</div>
+          <div class="card-sub">Look for the grumpy sign.</div>
+        </li>
+      </ol>
+      <div class="howto-actions">
+        <button class="btn btn-red btn-lg" id="btn-howto-ok">Got it</button>
+        <button class="check" id="btn-aimguide" aria-pressed="true"><span class="box" aria-hidden="true"></span>Show the aim guide (Elf mode)</button>
       </div>
     </section>
 
-    <!-- Level complete -->
-    <section class="screen hidden" id="screen-complete">
-      <div class="panel wide complete">
-        <div class="complete-left">
-          <h2 id="complete-title">Delivered!</h2>
-          <div class="stars" id="complete-stars"></div>
-          <div class="big-score" id="complete-score">0</div>
-          <div class="best" id="complete-best"></div>
-        </div>
-        <div class="complete-right">
-          <dl class="breakdown" id="complete-breakdown"></dl>
-          <div class="row">
-            <button class="btn btn-blue" id="btn-complete-levels">Levels</button>
-            <button class="btn btn-blue" id="btn-retry">Retry</button>
-            <button class="btn btn-red" id="btn-next">Next</button>
+    <!-- ============ Level select ============ -->
+    <section class="screen solid hidden" id="screen-levels">
+      <svg class="scene-bottom" aria-hidden="true" viewBox="0 0 844 100" preserveAspectRatio="none">
+        <path d="M0 22 Q140 -4 280 14 T560 8 T844 2 V100 H0 Z" fill="#1b2d5c"/>
+        <path d="M0 60 Q210 46 422 58 T844 52 V100 H0 Z" fill="#f4f7ff"/>
+      </svg>
+      <div class="levels-head">
+        <button class="round-btn" id="btn-levels-back" aria-label="Back to title screen">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18"><path d="M11 3 L5 9 L11 15" stroke="#fff8ec" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <h1>Christmas Eve route</h1>
+        <div class="pill"><span class="pill-num" id="levels-stars">0 / 15</span><span class="pill-sub">stars</span></div>
+      </div>
+      <div class="route">
+        <svg class="route-line" aria-hidden="true" viewBox="0 0 700 80" preserveAspectRatio="none">
+          <path d="M30 50 C90 10 130 20 186 30 S280 70 350 60 C410 50 450 20 510 30 S620 64 670 46" stroke="#ffc94a" stroke-opacity="0.7" stroke-width="4" stroke-dasharray="1 11" stroke-linecap="round" fill="none" vector-effect="non-scaling-stroke"/>
+        </svg>
+        <div class="stops" id="level-stops"></div>
+      </div>
+      <p class="levels-foot">Finish a stop to open the next one on Santa's route.</p>
+    </section>
+
+    <!-- ============ Pause ============ -->
+    <section class="screen dim-strong hidden" id="screen-pause">
+      <div class="pause-dialog" role="dialog" aria-modal="true" aria-labelledby="pz-title">
+        <div class="pause-left">
+          <h1 id="pz-title">Paused</h1>
+          <p id="pause-info">Snowy Village · 10:00 PM<br>0 points</p>
+          <svg aria-hidden="true" width="196" height="40" viewBox="0 2 196 40">
+            <path d="M10 30 q14 -12 28 0 q14 -12 28 0" stroke="#c98a4b" stroke-width="3" fill="none"/>
+            <g transform="translate(92 22) scale(0.42)">
+              <path d="M0 0 H66 Q84 0 84 -20 V-28 H96 V-10 Q96 22 64 26 H6 Q-8 26 0 0 Z" fill="#d7263d"/>
+              <path d="M-4 34 H86 q10 0 14 -8" stroke="#ffc94a" stroke-width="5" fill="none" stroke-linecap="round"/>
+              <circle cx="40" cy="-14" r="14" fill="#d7263d"/><circle cx="40" cy="-30" r="9" fill="#ffd9c2"/>
+              <path d="M31 -34 L40 -52 L50 -34 Z" fill="#d7263d"/><circle cx="40" cy="-54" r="4" fill="#fff"/>
+              <path d="M31 -27 Q40 -14 49 -27" fill="#fff"/>
+            </g>
+            <text x="150" y="20" fill="#c9d4f5" font-family="Baloo 2, sans-serif" font-weight="800" font-size="16">z</text>
+            <text x="162" y="12" fill="#c9d4f5" font-family="Baloo 2, sans-serif" font-weight="800" font-size="13">z</text>
+          </svg>
+          <div class="pause-buttons">
+            <button class="btn btn-red btn-md" id="btn-resume">
+              <svg aria-hidden="true" width="16" height="18" viewBox="0 0 18 20"><path d="M2 2 L16 10 L2 18 Z" fill="#fff"/></svg>Resume</button>
+            <button class="btn btn-cream" id="btn-restart">Restart</button>
+            <button class="btn btn-cream" id="btn-quit">Quit to levels</button>
           </div>
         </div>
+        <div class="pause-right">
+          <h2>SETTINGS</h2>
+          <button class="switch-row" role="switch" data-setting="music" aria-checked="true"><span>Music</span><span class="switch" aria-hidden="true"></span></button>
+          <button class="switch-row" role="switch" data-setting="sfx" aria-checked="true"><span>Sound effects</span><span class="switch" aria-hidden="true"></span></button>
+          <button class="switch-row" role="switch" data-setting="vibration" aria-checked="false"><span>Vibration</span><span class="switch" aria-hidden="true"></span></button>
+          <button class="switch-row tall" role="switch" data-setting="leftHanded" aria-checked="false"><span class="two-line">Left-handed controls<small>Moves DROP to the left thumb</small></span><span class="switch" aria-hidden="true"></span></button>
+          <div class="diff-row">
+            <span id="pz-diff">Difficulty</span>
+            <div class="segmented dark" role="group" aria-labelledby="pz-diff">
+              <button data-mode="elf" aria-pressed="true">Elf</button>
+              <button data-mode="santa" aria-pressed="false">Santa</button>
+            </div>
+          </div>
+          <p class="pause-note">Difficulty changes apply when you restart the level.</p>
+        </div>
       </div>
     </section>
 
-    <!-- Portrait warning -->
-    <div id="rotate" class="hidden" role="alert">
-      <svg aria-hidden="true" width="96" height="96" viewBox="0 0 96 96" fill="none" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="30" y="14" width="36" height="62" rx="7" stroke="#c9d4f5" stroke-width="4"/>
-        <rect x="18" y="38" width="62" height="36" rx="7" stroke="#ffc94a" stroke-width="4" transform="rotate(0)"/>
-        <path d="M74 22 A26 26 0 0 1 84 40" stroke="#d7263d" stroke-width="4"/><path d="M78 40 L84 41 L86 35" stroke="#d7263d" stroke-width="4"/>
+    <!-- ============ Level complete ============ -->
+    <section class="screen solid hidden" id="screen-complete">
+      <svg class="scene-bottom short" aria-hidden="true" viewBox="0 0 844 40" preserveAspectRatio="none">
+        <path d="M0 16 Q200 0 422 12 T844 6 V40 H0 Z" fill="#1b2d5c"/>
       </svg>
-      <p>Turn your phone sideways</p>
-      <small>Santa Drop plays in landscape</small>
-    </div>
+      <div class="done-left">
+        <h1 id="done-title">Snowy Village delivered!</h1>
+        <p id="done-sub">Stop 1 of 5 · Elf mode</p>
+        <div class="done-stars" id="done-stars" role="img" aria-label="0 of 3 stars"></div>
+        <svg class="done-sleigh" aria-hidden="true" width="120" height="80" viewBox="-60 -70 170 120">
+          <path d="M-120 10 q12 -10 24 0 q12 -10 24 0" stroke="#c98a4b" stroke-width="5" fill="none"/>
+          <path d="M-40 20 L-6 20" stroke="#c98a4b" stroke-width="3"/>
+          <path d="M0 0 H66 Q84 0 84 -20 V-28 H96 V-10 Q96 22 64 26 H6 Q-8 26 0 0 Z" fill="#d7263d"/>
+          <path d="M-4 34 H86 q10 0 14 -8" stroke="#ffc94a" stroke-width="4" fill="none" stroke-linecap="round"/>
+          <circle cx="40" cy="-14" r="14" fill="#d7263d"/><circle cx="40" cy="-30" r="9" fill="#ffd9c2"/>
+          <path d="M31 -34 L40 -52 L50 -34 Z" fill="#d7263d"/><circle cx="40" cy="-54" r="4" fill="#fff"/>
+          <path d="M31 -27 Q40 -14 49 -27" fill="#fff"/>
+          <path d="M50 -18 L58 -34" stroke="#d7263d" stroke-width="7" stroke-linecap="round"/><circle cx="59" cy="-36" r="4" fill="#ffd9c2"/>
+        </svg>
+        <div class="done-score">
+          <div>
+            <div class="done-points" id="done-points">0</div>
+            <div class="hud-label">POINTS</div>
+          </div>
+          <div class="ribbon hidden" id="done-newbest">New best!</div>
+        </div>
+        <div class="done-buttons">
+          <button class="btn btn-red btn-md" id="btn-next">Next: Mountain Pass</button>
+          <button class="btn btn-cream" id="btn-retry">Replay</button>
+          <button class="btn btn-cream" id="btn-done-levels">Levels</button>
+        </div>
+      </div>
+      <section class="breakdown" aria-label="Score breakdown">
+        <h2>SCORE BREAKDOWN</h2>
+        <div id="breakdown-rows"></div>
+        <div class="total-row"><span>Total</span><span id="breakdown-total">0</span></div>
+        <div class="next-star" id="next-star-text"></div>
+        <div class="next-star-bar" aria-hidden="true"><div id="next-star-fill"></div></div>
+      </section>
+    </section>
   </div>
-  <script type="module" src="js/main.js"></script>
+
+  <!-- Portrait warning (outside the scaled UI) -->
+  <div id="rotate" class="hidden" role="alert">
+    <svg aria-hidden="true" width="110" height="96" viewBox="0 0 110 96" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="22" y="10" width="40" height="70" rx="8" stroke="#c9d4f5" stroke-width="4" opacity="0.5"/>
+      <rect x="20" y="40" width="74" height="42" rx="8" stroke="#ffc94a" stroke-width="4"/>
+      <path d="M74 12 A28 28 0 0 1 92 32" stroke="#d7263d" stroke-width="4"/><path d="M85 32 L92 33 L95 26" stroke="#d7263d" stroke-width="4"/>
+    </svg>
+    <p>Turn your phone sideways</p>
+    <small>Santa Drop plays in landscape</small>
+  </div>
+</div>
+<script type="module" src="js/main.js"></script>
 </body>
 </html>

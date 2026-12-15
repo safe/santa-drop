@@ -1,8 +1,9 @@
-// Tiny WebAudio synth: every sound is a short generated blip, no audio files.
+// Tiny WebAudio synth: every sound is generated, no audio files.
 // The AudioContext is created/resumed on the first user gesture (required by iOS Safari).
+// Also hosts the haptics helper (navigator.vibrate where supported; iOS Safari has none).
 let ctx = null;
-let master = null;
-let muted = false;
+let sfxBus = null, musicBus = null;
+const settings = { sfx: true, music: true, vibration: false };
 
 export function unlockAudio() {
   try {
@@ -10,25 +11,37 @@ export function unlockAudio() {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       ctx = new AC();
-      master = ctx.createGain();
-      master.gain.value = muted ? 0 : 0.5;
-      master.connect(ctx.destination);
-      // play one silent sample: fully unlocks output on older iOS
-      const b = ctx.createBuffer(1, 1, 22050);
-      const s = ctx.createBufferSource(); s.buffer = b; s.connect(master); s.start(0);
+      sfxBus = ctx.createGain(); sfxBus.connect(ctx.destination);
+      musicBus = ctx.createGain(); musicBus.connect(ctx.destination);
+      applyGains();
+      // one silent sample fully unlocks output on older iOS
+      const s = ctx.createBufferSource(); s.buffer = ctx.createBuffer(1, 1, 22050); s.connect(sfxBus); s.start(0);
     }
     if (ctx.state === 'suspended') ctx.resume();
+    startMusic();
   } catch (e) { /* audio is optional */ }
 }
 
+function applyGains() {
+  if (!ctx) return;
+  sfxBus.gain.value = settings.sfx ? 0.5 : 0;
+  musicBus.gain.value = settings.music ? 0.16 : 0;
+}
+
+export function configureAudio(opts) { Object.assign(settings, opts); applyGains(); }
 export function suspendAudio() { try { if (ctx && ctx.state === 'running') ctx.suspend(); } catch (e) { /* ignore */ } }
-export function setMuted(m) { muted = m; if (master) master.gain.value = m ? 0 : 0.5; }
-export function isMuted() { return muted; }
+export function resumeAudio() { try { if (ctx && ctx.state === 'suspended') ctx.resume(); } catch (e) { /* ignore */ } }
+
+export function vibrate(pattern) {
+  if (!settings.vibration) return;
+  try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (e) { /* ignore */ }
+}
 
 // One oscillator note with a pitch slide and an exponential decay envelope.
-function tone(freq, dur, { type = 'square', slide = 0, vol = 0.25, delay = 0 } = {}) {
-  if (!ctx || muted) return;
-  const t0 = ctx.currentTime + delay;
+function tone(freq, dur, { type = 'square', slide = 0, vol = 0.25, delay = 0, at = 0, bus = sfxBus } = {}) {
+  if (!ctx || !bus) return;
+  if (bus === sfxBus && !settings.sfx) return;
+  const t0 = (at || ctx.currentTime) + delay;
   const o = ctx.createOscillator();
   const g = ctx.createGain();
   o.type = type;
@@ -36,7 +49,7 @@ function tone(freq, dur, { type = 'square', slide = 0, vol = 0.25, delay = 0 } =
   if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t0 + dur);
   g.gain.setValueAtTime(vol, t0);
   g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
-  o.connect(g); g.connect(master);
+  o.connect(g); g.connect(bus);
   o.start(t0); o.stop(t0 + dur + 0.02);
 }
 
@@ -52,3 +65,35 @@ export const sfx = {
   bonk: () => tone(90, 0.12, { type: 'square', vol: 0.15 }),
   fanfare: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.25, { type: 'triangle', delay: i * 0.12 })),
 };
+
+// ---- Background music: a gentle looping "Jingle Bells" chorus (public domain), scheduled ahead.
+const N = { C4: 262, D4: 294, E4: 330, F4: 349, G4: 392, A4: 440, B4: 494, C5: 523, D5: 587, E5: 659, G3: 196, C3: 131, F3: 175 };
+const MELODY = [ // [note, beats]
+  ['E4', 1], ['E4', 1], ['E4', 2], ['E4', 1], ['E4', 1], ['E4', 2], ['E4', 1], ['G4', 1], ['C4', 1.5], ['D4', 0.5], ['E4', 4],
+  ['F4', 1], ['F4', 1], ['F4', 1.5], ['F4', 0.5], ['F4', 1], ['E4', 1], ['E4', 1], ['E4', 0.5], ['E4', 0.5],
+  ['E4', 1], ['D4', 1], ['D4', 1], ['E4', 1], ['D4', 2], ['G4', 2],
+];
+const BASS = ['C3', 'C3', 'C3', 'C3', 'F3', 'C3', 'G3', 'G3'];
+const BEAT = 60 / 150;
+let musicTimer = null, nextTime = 0, step = 0;
+
+function startMusic() {
+  if (musicTimer || !ctx) return;
+  nextTime = ctx.currentTime + 0.1; step = 0;
+  musicTimer = setInterval(scheduleMusic, 120);
+}
+
+function scheduleMusic() {
+  if (!ctx || ctx.state !== 'running') return;
+  while (nextTime < ctx.currentTime + 0.4) {
+    const [note, beats] = MELODY[step % MELODY.length];
+    tone(N[note] * 2, beats * BEAT * 0.9, { type: 'triangle', vol: 0.5, at: nextTime, bus: musicBus });
+    // bass on every bar start (4 beats) approximated by melody position
+    const beatPos = MELODY.slice(0, step % MELODY.length).reduce((a, m) => a + m[1], 0);
+    if (Number.isInteger(beatPos) && beatPos % 2 === 0) {
+      tone(N[BASS[(beatPos / 4) % BASS.length | 0]], BEAT * 1.8, { type: 'sine', vol: 0.6, at: nextTime, bus: musicBus });
+    }
+    nextTime += beats * BEAT;
+    step++;
+  }
+}
