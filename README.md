@@ -1,6 +1,6 @@
 # Santa Drop
 
-A mobile-first (iPhone landscape) web game: fly Santa's sleigh over a sleeping town and drop presents down
+A mobile-first web game for iPhone (portrait and landscape): fly Santa's sleigh over a sleeping town and drop presents down
 chimneys before dawn. HTML5 Canvas + TypeScript, bundled with [Vite](https://vite.dev). No runtime dependencies.
 
 ## Requirements
@@ -17,7 +17,7 @@ npm run dev
 
 `npm run dev` starts Vite with `--host`, so it prints both a `Local` and a `Network` URL. To test on an iPhone,
 connect it to the same Wi-Fi as your computer, open the `Network` URL (e.g. `http://192.168.1.20:5173/`) in Safari,
-and rotate to landscape. Edits hot-reload.
+and play in either orientation. Edits hot-reload.
 
 ## Build
 
@@ -31,11 +31,16 @@ npm run preview     # serve dist/ locally (also on your network) to check the pr
 
 - Touch: drag on the left side of the screen to fly up/down; tap DROP (or the right side) to drop;
   present/coal toggle next to DROP. Pause settings include a left-handed swap.
+- Portrait and landscape both work, and you can rotate mid-level. Landscape shows a 390-unit-tall slice of the world.
+  Portrait shows a 440-unit-wide slice with extra sky above the town. It also runs the simulation at 0.72x pace,
+  because less of the town is visible ahead. Arcs, scoring and level length are the same in game time.
+  Rotating during a level pauses it, and Resume continues the same run in the new layout.
 - Keyboard: Arrow keys / W / S fly, Space drops, C toggles coal, P or Esc pauses. Mouse works too.
 
 ## Code layout
 
-- `index.html`: Vite entry; screens and HUD markup (DOM, scaled to a 390px-tall design space)
+- `index.html`: Vite entry; screens and HUD markup (DOM, scaled to a 390px-tall design space in landscape and a
+  375px-wide one in portrait; `@media (orientation: portrait)` in `style.css` reflows every screen)
 - `src/style.css`: UI styles (imported from `main.ts`)
 - `src/main.ts`: canvas sizing, fixed-timestep loop (120 Hz, interpolated render), screens, HUD, saving
 - `src/game.ts`: gameplay, collisions and scoring

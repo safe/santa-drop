@@ -1,6 +1,6 @@
 // Entry point: canvas sizing, the fixed-timestep loop, screens/menus, HUD and persistence.
 import './style.css';
-import { Game, VIEW_H } from './game';
+import { Game, VIEW_H, PORTRAIT_W } from './game';
 import { LEVELS } from './levels';
 import { Input } from './input';
 import { unlockAudio, suspendAudio, resumeAudio, configureAudio, sfx } from './audio';
@@ -38,35 +38,49 @@ const ctx = canvas.getContext('2d') as CanvasRenderingContext2D; // a 2D context
 const save = loadSave();
 configureAudio({ music: save.music, sfx: save.sfx, vibration: save.vibration });
 
-const input = new Input(canvas, (px) => (px * VIEW_H) / window.innerHeight);
+const input = new Input(canvas, (px) => px * unitsPerPx);
 input.leftHanded = save.leftHanded;
 
 let state: State = 'title';                  // title | howto | levels | playing | paused | complete
 let game: Game | null = null;                      // current level run
 const demo = new Game({ level: level(0), demo: true });
 let pendingLevel = 0;                 // level to start after the How-to screen
-let viewW = 844, renderScale = 1, portrait = false;
+let viewW = 844, viewH = VIEW_H, renderScale = 1, unitsPerPx = 1, portrait = false;
+const portraitQuery = matchMedia('(orientation: portrait)');
 
 // ------------------------------------------------------------------ sizing
+// Landscape: the world view is 390 units tall and as wide as the aspect allows.
+// Portrait: it is PORTRAIT_W units wide and the extra height is sky above the town (ground stays at the bottom).
 function resize(): void {
   const cw = window.innerWidth, ch = window.innerHeight;
   const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+  const wasPortrait = portrait;
+  portrait = portraitQuery.matches;   // same rule as the CSS media queries
   canvas.width = Math.round(cw * dpr);
   canvas.height = Math.round(ch * dpr);
-  renderScale = canvas.height / VIEW_H;
+  renderScale = portrait ? canvas.width / PORTRAIT_W : canvas.height / VIEW_H;
   viewW = canvas.width / renderScale;
-  demo.resize(viewW);
-  if (game) game.resize(viewW);
-  // DOM UI is laid out in 390-unit-tall design space, scaled to fit
-  const s = Math.max(0.7, Math.min(1.6, ch / 390));
+  viewH = portrait ? canvas.height / renderScale : VIEW_H;
+  unitsPerPx = portrait ? PORTRAIT_W / cw : VIEW_H / ch;
+  demo.resize(viewW, viewH, portrait);
+  if (game) game.resize(viewW, viewH, portrait);
+  // DOM UI: landscape is laid out in 390px-tall design space; portrait in 375px-wide design space
+  const s = portrait ? Math.max(0.8, Math.min(1.6, cw / 375)) : Math.max(0.7, Math.min(1.6, ch / 390));
   document.documentElement.style.setProperty('--s', s.toFixed(4));
-  const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-  portrait = touch && ch > cw;
-  $('#rotate').classList.toggle('hidden', !portrait);
-  if (portrait && state === 'playing') pauseGame();
+  placeDemoSleigh();
+  // rotating mid-level: pause so the new layout doesn't catch the player out (Resume continues the same run)
+  if (portrait !== wasPortrait && state === 'playing') pauseGame();
 }
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => setTimeout(resize, 150));
+portraitQuery.addEventListener?.('change', resize);
+
+// Portrait title: fly the demo sleigh through the gap between the logo and the button stack.
+function placeDemoSleigh(): void {
+  if (!portrait || state !== 'title') return;
+  const top = $('.title-block').getBoundingClientRect().bottom, bottom = $('.title-buttons').getBoundingClientRect().top;
+  if (bottom > top) demo.demoFrac = ((top + bottom) / 2 + 10) / window.innerHeight;  // +10: the hat sticks up more than the runners hang down
+}
 
 // ------------------------------------------------------------------ main loop
 let last = performance.now(), acc = 0;
@@ -74,9 +88,9 @@ function frame(now: number): void {
   const dt = Math.min((now - last) / 1000, 0.25);
   last = now;
   const world = (state === 'playing' || state === 'paused' || state === 'complete') && game ? game : demo;
-  const running = !portrait && (world === demo || state === 'playing');
+  const running = world === demo || state === 'playing';
   if (running) {
-    acc += dt;
+    acc += dt * world.pace;
     while (acc >= STEP) { world.update(STEP); acc -= STEP; }
   }
   ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
@@ -92,7 +106,7 @@ function show(name: ScreenName | 'playing'): void {
   for (const s of SCREENS) $(`#screen-${s}`).classList.toggle('hidden', s !== name);
   $('#hud').classList.toggle('hidden', !(state === 'playing' || state === 'paused'));
   input.enabled = state === 'playing';
-  if (name === 'title') refreshTitle();
+  if (name === 'title') { refreshTitle(); placeDemoSleigh(); }
   if (name === 'levels') buildLevels();
 }
 
@@ -106,7 +120,7 @@ function requestLevel(i: number): void {
 function startLevel(i: number): void {
   game = new Game({ level: level(i), levelIndex: i, mode: save.mode, aimGuide: save.aimGuide, input, onEnd: finishLevel,
     onPowerUp: introducePowerUp });
-  game.resize(viewW);
+  game.resize(viewW, viewH, portrait);
   input.reset();
   hudCache = {};
   $('#toast').classList.add('hidden');
@@ -121,7 +135,7 @@ function pauseGame(): void {
   syncSettings();
   show('pause');
 }
-function resumeGame(): void { if (state === 'paused' && !portrait) { acc = 0; show('playing'); } }
+function resumeGame(): void { if (state === 'paused') { acc = 0; show('playing'); } }
 
 // ------------------------------------------------------------------ HUD
 type HudValue = number | string | boolean;
@@ -158,7 +172,7 @@ function updateHud(g: Game): void {
   updatePowerChips(g.powers);
   setIf('cool', Math.round((g.cooldown / 0.35) * 20), (v) => { $('#drop-cooldown').style.height = `${v * 5}%`; });
   setIf('knob', Math.round(g.sleigh.y), (v) => {
-    const f = Math.max(0, Math.min(1, (v - 70) / 206));
+    const f = Math.max(0, Math.min(1, (v - g.minY) / (g.maxY - g.minY)));
     $('#drag-knob').style.top = `${12 + f * 76}%`;
   });
 }
@@ -403,7 +417,10 @@ input.handlers.coal = () => game && game.toggleCoal();
 input.handlers.pause = () => { if (state === 'playing') pauseGame(); else if (state === 'paused') resumeGame(); };
 
 // iOS: block page scroll, pinch and double-tap zoom, long-press menus
-document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+// (the portrait level list scrolls, so touches inside it are left alone)
+document.addEventListener('touchmove', (e) => {
+  if (!(portrait && e.target instanceof Element && e.target.closest('.scroll-y'))) e.preventDefault();
+}, { passive: false });
 canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
 ['gesturestart', 'gesturechange', 'dblclick', 'contextmenu'].forEach((ev) => document.addEventListener(ev, (e) => e.preventDefault()));
 let lastTouchEnd = 0;

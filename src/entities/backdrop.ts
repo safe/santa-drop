@@ -4,15 +4,18 @@ import type { BackdropStyle, LevelData, Moon, Theme } from '../types';
 
 interface BgStar { x: number; y: number; r: number; tw: number }
 interface Tower { w: number; h: number; lit: number }
-export interface Backdrop { stars: BgStar[]; towers: Tower[]; style: BackdropStyle }
+export interface Backdrop { stars: BgStar[]; highStars: BgStar[]; towers: Tower[]; style: BackdropStyle }
 
 export function createBackdrop(level: LevelData): Backdrop {
   const rng = mulberry32(level.seed + 7);
   const stars: BgStar[] = [];
   for (let i = 0; i < 60; i++) stars.push({ x: rng(), y: rng() * 0.6, r: 0.6 + rng() * 1.2, tw: rng() * 6 });
+  // extra stars for the tall portrait sky (drawn only above y = 0, so landscape is unchanged)
+  const highStars: BgStar[] = [];
+  for (let i = 0; i < 90; i++) highStars.push({ x: rng(), y: rng(), r: 0.5 + rng() * 1.3, tw: rng() * 6 });
   const towers: Tower[] = [];
   for (let i = 0; i < 40; i++) towers.push({ w: 30 + rng() * 40, h: 60 + rng() * 120, lit: Math.floor(rng() * 1000) });
-  return { stars, towers, style: level.backdrop };
+  return { stars, highStars, towers, style: level.backdrop };
 }
 
 // Repeating wavy silhouette at a parallax factor.
@@ -30,24 +33,45 @@ function ridge(ctx: CanvasRenderingContext2D, camX: number, W: number, groundY: 
 }
 
 // moon: { x: fraction of width, y, r } so menus can place it clear of the UI.
-export function drawBackdrop(ctx: CanvasRenderingContext2D, bd: Backdrop, camX: number, W: number, H: number, groundY: number, time: number,
-  theme: Theme, moon: Moon = { x: 0.83, y: 112, r: 30 }): void {
-  ctx.fillStyle = theme.sky; ctx.fillRect(0, 0, W, H);
+// top/bottom: world y of the view's top and bottom edges (top < 0 in portrait, where the sky extends above y = 0).
+export function drawBackdrop(ctx: CanvasRenderingContext2D, bd: Backdrop, camX: number, W: number, top: number, bottom: number,
+  groundY: number, time: number, theme: Theme, moon: Moon = { x: 0.83, y: 112, r: 30 }): void {
+  const H = bottom - top;
+  ctx.fillStyle = theme.sky; ctx.fillRect(0, top, W, H);
+  if (top < 0) {
+    // tall sky: deepen toward the top so the extra height reads as night sky, not empty space
+    const g = ctx.createLinearGradient(0, top, 0, 40);
+    g.addColorStop(0, theme.skyTop); g.addColorStop(1, theme.sky);
+    ctx.fillStyle = g; ctx.fillRect(0, top, W, 40 - top);
+  }
 
   if (bd.style === 'aurora') {
-    for (let i = 0; i < 2; i++) {
-      ctx.fillStyle = theme.aurora[i]!;
-      ctx.beginPath(); ctx.moveTo(0, 60 + i * 25);
-      for (let sx = 0; sx <= W + 20; sx += 20) ctx.lineTo(sx, 50 + i * 25 + Math.sin(sx * 0.01 + time * 0.6 + i) * 18);
-      for (let sx = W + 20; sx >= 0; sx -= 20) ctx.lineTo(sx, 90 + i * 30 + Math.sin(sx * 0.013 + time * 0.5 + i * 2) * 14);
+    // portrait: the curtains hang higher in the taller sky (and a third, fainter band fills it)
+    const ay = top < 0 ? top * 0.35 : 0;
+    for (let i = 0; i < (top < -120 ? 3 : 2); i++) {
+      const k = i % 2, oy = ay + (i === 2 ? top * 0.4 : 0);
+      ctx.fillStyle = theme.aurora[k]!;
+      ctx.beginPath(); ctx.moveTo(0, oy + 60 + i * 25);
+      for (let sx = 0; sx <= W + 20; sx += 20) ctx.lineTo(sx, oy + 50 + i * 25 + Math.sin(sx * 0.01 + time * 0.6 + i) * 18);
+      for (let sx = W + 20; sx >= 0; sx -= 20) ctx.lineTo(sx, oy + 90 + i * 30 + Math.sin(sx * 0.013 + time * 0.5 + i * 2) * 14);
       ctx.closePath(); ctx.fill();
     }
   }
 
   ctx.fillStyle = theme.star;
+  const starX = (s: BgStar): number => ((s.x * W - camX * 0.02) % W + W) % W;
   for (const s of bd.stars) {
     ctx.globalAlpha = 0.55 + 0.3 * Math.sin(time * 2 + s.tw);
-    ctx.beginPath(); ctx.arc(((s.x * W - camX * 0.02) % W + W) % W, s.y * H, s.r, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(starX(s), s.y * 390, s.r, 0, Math.PI * 2); ctx.fill();
+  }
+  if (top < 0) {
+    // extra sky above the landscape view, star density matching the rest
+    const n = Math.min(bd.highStars.length, Math.ceil((-top / 390) * 60));
+    for (let i = 0; i < n; i++) {
+      const s = bd.highStars[i]!;
+      ctx.globalAlpha = 0.5 + 0.3 * Math.sin(time * 2 + s.tw);
+      ctx.beginPath(); ctx.arc(starX(s), top + s.y * -top, s.r, 0, Math.PI * 2); ctx.fill();
+    }
   }
   ctx.globalAlpha = 1;
 

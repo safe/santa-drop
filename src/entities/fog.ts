@@ -20,7 +20,8 @@ function getLayer(W: number, H: number): { canvas: HTMLCanvasElement; ctx: Canva
 }
 
 /** Fog over the whole view (heavier toward the ground), with drifting wisps and soft holes where light shines. */
-export function drawFog(ctx: CanvasRenderingContext2D, W: number, H: number, camX: number, time: number, strength: number,
+// top: world y of the view's top edge (ctx is in world space); lights are relative to that top-left corner.
+export function drawFog(ctx: CanvasRenderingContext2D, W: number, H: number, top: number, camX: number, time: number, strength: number,
   lights: readonly Light[], theme: Theme): void {
   if (strength <= 0) return;
   const L = getLayer(W, H);
@@ -40,7 +41,7 @@ export function drawFog(ctx: CanvasRenderingContext2D, W: number, H: number, cam
   const span = W + 400;
   for (let i = 0; i < 7; i++) {
     const x = ((((i * 311 - camX * 0.5 - time * 12) % span) + span) % span) - 200;
-    const y = 150 + ((i * 53) % 170);
+    const y = H - 240 + ((i * 53) % 170);   // banks hang over the town, i.e. measured up from the bottom
     c.beginPath(); c.ellipse(x, y, 110 + (i % 3) * 40, 12 + (i % 2) * 6, 0, 0, Math.PI * 2); c.fill();
   }
   c.globalAlpha = 1;
@@ -54,7 +55,7 @@ export function drawFog(ctx: CanvasRenderingContext2D, W: number, H: number, cam
   c.globalCompositeOperation = 'source-over';
   ctx.save();
   ctx.globalAlpha = strength;
-  ctx.drawImage(L.canvas, 0, 0, W, H);
+  ctx.drawImage(L.canvas, 0, top, W, H);
   ctx.restore();
 }
 

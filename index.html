@@ -21,7 +21,7 @@
 <div id="app">
   <canvas id="game"></canvas>
 
-  <!-- All DOM UI lives in #ui, laid out in 390px-tall design units and scaled to the screen by main.js -->
+  <!-- All DOM UI lives in #ui, laid out in design units (landscape: 390px tall; portrait: 375px wide) and scaled to the screen by main.ts -->
   <div id="ui">
 
     <!-- ============ In-game HUD ============ -->
@@ -178,9 +178,13 @@
         <h1>Christmas Eve route</h1>
         <div class="pill"><span class="pill-num" id="levels-stars">0 / 15</span><span class="pill-sub">stars</span></div>
       </div>
-      <div class="route">
+      <div class="route scroll-y">
         <svg class="route-line" aria-hidden="true" viewBox="0 0 700 80" preserveAspectRatio="none">
           <path d="M30 50 C90 10 130 20 186 30 S280 70 350 60 C410 50 450 20 510 30 S620 64 670 46" stroke="#ffc94a" stroke-opacity="0.7" stroke-width="4" stroke-dasharray="1 11" stroke-linecap="round" fill="none" vector-effect="non-scaling-stroke"/>
+        </svg>
+        <!-- portrait: the route winds top to bottom through the stops (they alternate left / right) -->
+        <svg class="route-line-v" aria-hidden="true" viewBox="0 0 100 500" preserveAspectRatio="none">
+          <path d="M12 50 C12 100 50 100 50 150 S12 200 12 250 S50 300 50 350 S12 400 12 450" stroke="#ffc94a" stroke-opacity="0.7" stroke-width="4" stroke-dasharray="1 11" stroke-linecap="round" fill="none" vector-effect="non-scaling-stroke"/>
         </svg>
         <div class="stops" id="level-stops"></div>
       </div>
@@ -188,7 +192,7 @@
     </section>
 
     <!-- ============ Pause ============ -->
-    <section class="screen dim-strong hidden" id="screen-pause">
+    <section class="screen dim-strong scroll-y hidden" id="screen-pause">
       <div class="pause-dialog" role="dialog" aria-modal="true" aria-labelledby="pz-title">
         <div class="pause-left">
           <h1 id="pz-title">Paused</h1>
@@ -231,7 +235,7 @@
     </section>
 
     <!-- ============ Level complete ============ -->
-    <section class="screen solid hidden" id="screen-complete">
+    <section class="screen solid scroll-y hidden" id="screen-complete">
       <svg class="scene-bottom short" aria-hidden="true" viewBox="0 0 844 40" preserveAspectRatio="none">
         <path d="M0 16 Q200 0 422 12 T844 6 V40 H0 Z" fill="#1b2d5c"/>
       </svg>
@@ -276,16 +280,6 @@
     </section>
   </div>
 
-  <!-- Portrait warning (outside the scaled UI) -->
-  <div id="rotate" class="hidden" role="alert">
-    <svg aria-hidden="true" width="110" height="96" viewBox="0 0 110 96" fill="none" stroke-linecap="round" stroke-linejoin="round">
-      <rect x="22" y="10" width="40" height="70" rx="8" stroke="#c9d4f5" stroke-width="4" opacity="0.5"/>
-      <rect x="20" y="40" width="74" height="42" rx="8" stroke="#ffc94a" stroke-width="4"/>
-      <path d="M74 12 A28 28 0 0 1 92 32" stroke="#d7263d" stroke-width="4"/><path d="M85 32 L92 33 L95 26" stroke="#d7263d" stroke-width="4"/>
-    </svg>
-    <p>Turn your phone sideways</p>
-    <small>Santa Drop plays in landscape</small>
-  </div>
 </div>
 <script type="module" src="/src/main.ts"></script>
 </body>

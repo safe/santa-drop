@@ -92,7 +92,9 @@ export function updateSnow(flakes: Snowflake[], dt: number, W: number, H: number
 }
 
 // Horizontal streaks that show wind strength/direction.
-export function drawWindStreaks(ctx: CanvasRenderingContext2D, W: number, H: number, time: number, wind: number, theme: Theme): void {
+// top/H: view top (world y) and height; streak heights are laid out for a 390-tall view and stretched to fit.
+export function drawWindStreaks(ctx: CanvasRenderingContext2D, W: number, top: number, H: number, time: number, wind: number,
+  theme: Theme): void {
   const k = Math.min(1, Math.abs(wind) / 50);
   if (k < 0.1) return;
   ctx.strokeStyle = theme.windStreak; ctx.lineWidth = 2; ctx.lineCap = 'round';
@@ -100,30 +102,32 @@ export function drawWindStreaks(ctx: CanvasRenderingContext2D, W: number, H: num
   for (let i = 0; i < 6; i++) {
     const speed = 240 * Math.sign(wind);
     const x = (((i * 173 + time * speed) % (W + 80)) + W + 80) % (W + 80) - 40;
-    const y = 60 + ((i * 97) % 200);
+    const y = top + (60 + ((i * 97) % 200)) * (H / 390);
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 26 + i * 4, y); ctx.stroke();
   }
   ctx.globalAlpha = 1; ctx.lineCap = 'butt';
 }
 
-export function drawSnow(ctx: CanvasRenderingContext2D, flakes: readonly Snowflake[], W: number, H: number, theme: Theme): void {
+export function drawSnow(ctx: CanvasRenderingContext2D, flakes: readonly Snowflake[], W: number, top: number, H: number,
+  theme: Theme): void {
   ctx.fillStyle = theme.snow;
   for (const f of flakes) {
     ctx.globalAlpha = 0.35 + f.z * 0.5;
-    ctx.beginPath(); ctx.arc(f.x * W, f.y * H, 0.8 + f.z * 1.6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(f.x * W, top + f.y * H, 0.8 + f.z * 1.6, 0, Math.PI * 2); ctx.fill();
   }
   ctx.globalAlpha = 1;
 }
 
 // Turbo speed lines: fast streaks rushing past (screen space). k fades them in/out (0..1).
-export function drawSpeedLines(ctx: CanvasRenderingContext2D, W: number, time: number, k: number, theme: Theme): void {
+export function drawSpeedLines(ctx: CanvasRenderingContext2D, W: number, top: number, H: number, time: number, k: number,
+  theme: Theme): void {
   if (k <= 0) return;
   ctx.strokeStyle = theme.speedLine; ctx.lineCap = 'round';
   for (let i = 0; i < 14; i++) {
     const len = 50 + (i % 4) * 26;
     const span = W + len + 40;
     const x = W - ((((time * (900 + (i % 3) * 260) + i * 197) % span) + span) % span) + len;
-    const y = 40 + ((i * 71) % 260);
+    const y = top + (40 + ((i * 71) % 260)) * (H / 390);
     ctx.globalAlpha = k * (0.35 + (i % 3) * 0.2);
     ctx.lineWidth = 1.5 + (i % 2);
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + len, y); ctx.stroke();

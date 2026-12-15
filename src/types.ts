@@ -9,7 +9,7 @@ export interface WallPalette { wall: string; chimney: string }
 
 /** Every colour + font used by the canvas renderer. */
 export interface Theme {
-  sky: string; star: string; moon: string; moonCrater: string;
+  sky: string; skyTop: string; star: string; moon: string; moonCrater: string;
   hillFar: string; hill: string; skyline: string; skylineWindow: string;
   aurora: readonly [string, string];
   windStreak: string; snow: string; snowShade: string; ground: string;

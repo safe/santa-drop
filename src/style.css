@@ -26,7 +26,7 @@ button { font: inherit; color: inherit; touch-action: manipulation; cursor: poin
 button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 .hidden { display: none !important; }
 
-/* Scaled UI layer: laid out in 390px-tall design units */
+/* Scaled UI layer: laid out in design units (landscape: 390px tall; portrait: 375px wide) */
 #ui {
   position: absolute; left: 0; top: 0; transform-origin: 0 0; transform: scale(var(--s));
   width: calc(100vw / var(--s)); height: calc(100vh / var(--s));
@@ -207,6 +207,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 .levels-head .pill { margin-left: auto; }
 .route { position: absolute; left: calc(var(--gl) - 24px); right: calc(var(--gr) - 24px); top: 96px; height: 190px; }
 .route-line { position: absolute; left: 6%; right: 6%; top: 34px; width: 88%; height: 80px; }
+.route-line-v { display: none; }
 .stops { position: absolute; inset: 0; display: flex; justify-content: space-between; }
 .stop {
   position: relative; width: 124px; display: flex; flex-direction: column; align-items: center; text-decoration: none;
@@ -302,12 +303,132 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 .next-star-bar { margin-top: 8px; height: 8px; border-radius: 4px; background: var(--night); overflow: hidden; }
 .next-star-bar div { width: 0; height: 8px; border-radius: 4px; background: var(--gold); }
 
-/* ---------- Portrait overlay ---------- */
-#rotate {
-  position: absolute; inset: 0; z-index: 10; background: var(--night); display: flex; flex-direction: column;
-  align-items: center; justify-content: center; gap: 8px; text-align: center; padding: 24px;
+/* =====================================================================================================
+   Portrait (phones held upright). Design space is 375px wide (main.ts sets --s from the width); the game
+   world shows the town along the bottom with extra sky above. Landscape rules above stay untouched.
+   ===================================================================================================== */
+@media (orientation: portrait) {
+  :root {
+    --gl: calc(16px + env(safe-area-inset-left, 0px) / var(--s));
+    --gr: calc(16px + env(safe-area-inset-right, 0px) / var(--s));
+  }
+  .scroll-y { overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; overscroll-behavior: contain; }
+
+  /* ---------- HUD: score + combo top-left; clock + dawn bar and pause top-right; chips / wind below ---------- */
+  .hud-score { top: calc(8px + var(--gt)); }
+  .hud-score { gap: 8px; }
+  .hud-num { font-size: 30px; }
+  .combo-pill { height: 28px; padding: 0 9px; font-size: 16px; }
+  .clock-pill { height: 30px; padding: 0 10px; font-size: 16px; gap: 5px; }
+  .hud-clock { left: auto; right: calc(var(--gr) + 54px); top: calc(9px + var(--gt)); width: auto; margin: 0; gap: 7px; }
+  .night-bar { width: 96px; }
+  .night-bar .sun { right: -15px; }
+  .hud-right { top: calc(8px + var(--gt)); flex-direction: column; align-items: flex-end; gap: 10px; }
+  .wind-pill { order: 2; }
+  .hud-powers { top: calc(62px + var(--gt)); right: calc(var(--gr) + 96px); flex-wrap: wrap; }
+  .toast { top: calc(140px + var(--gt)); bottom: auto; max-width: calc(100% - 24px); }
+  .toast span:last-child { overflow: hidden; text-overflow: ellipsis; }
+  /* controls hug the bottom corners: drag strip bottom-left, toggle + DROP bottom-right */
+  .drag-strip { top: auto; bottom: calc(18px + var(--gb)); height: 196px; width: 46px; }
+  .drag-strip .knob { left: 10px; }
+  .drop-group { bottom: calc(18px + var(--gb)); }
+  #hud.lefty .drag-strip { left: auto; right: var(--gr); }
+
+  /* ---------- Title: title on top, demo sleigh mid-sky, stacked buttons at the bottom ---------- */
+  /* the button stack sits just above the town on tall phones, but never closer than ~90px under the title
+     (room for the demo sleigh) and never into the home-indicator area */
+  #screen-title { --tb: max(calc(20px + var(--gb)), min(24%, calc(100% - 466px - var(--gt)))); }
+  .title-top { top: calc(12px + var(--gt)); }
+  .title-block { top: calc(56px + var(--gt)); right: var(--gr); width: auto; }
+  .title-block h1 { font-size: 62px; }
+  .title-block p { text-wrap: balance; }
+  .title-buttons {
+    top: auto; right: var(--gr); bottom: calc(var(--tb) + 60px); flex-direction: column; align-items: stretch;
+    max-width: 420px; margin: 0 auto;
+  }
+  .title-mode { top: auto; right: var(--gr); bottom: var(--tb); max-width: 420px; margin: 0 auto; }
+  .title-mode button { flex: 1; height: 44px; }
+
+  /* ---------- How to play: cards stacked, picture left / words right ---------- */
+  #screen-howto {
+    display: flex; flex-direction: column; justify-content: center; gap: 12px;
+    padding: calc(12px + var(--gt)) var(--gr) calc(14px + var(--gb)) var(--gl);
+  }
+  #screen-howto.hidden { display: none; }
+  .howto-title, .howto-cards, .howto-actions { position: static; }
+  .howto-title { font-size: 28px; }
+  .howto-cards { flex-direction: column; gap: 10px; width: 100%; max-width: 460px; }
+  .howto-cards li {
+    flex: none; height: auto; display: grid; grid-template-columns: 104px 1fr; column-gap: 12px; align-items: center;
+    padding: 10px 14px 10px 10px; text-align: left;
+  }
+  .howto-cards li svg { grid-row: 1 / span 2; width: 104px; height: 76px; }
+  .howto-cards .num { left: 8px; top: 8px; }
+  .card-title { margin-top: 0; font-size: 19px; align-self: end; }
+  .card-sub { align-self: start; }
+  .howto-actions { flex-direction: column; gap: 10px; }
+  .howto-actions .btn-lg { width: 100%; max-width: 420px; }
+
+  /* ---------- Level select: the route winds top to bottom (scrolls if it doesn't fit) ---------- */
+  .levels-head { top: calc(12px + var(--gt)); gap: 10px; }
+  .levels-head h1 { font-size: 22px; line-height: 1.05; }
+  .levels-head .pill { flex: none; }
+  .route { left: var(--gl); right: var(--gr); top: calc(70px + var(--gt)); bottom: calc(34px + var(--gb)); height: auto; padding-top: 6px; }
+  .route-line { display: none; }
+  .route-line-v { display: block; position: absolute; left: 0; top: 6px; width: 100%; height: 470px; }
+  .stops { position: relative; inset: auto; height: 470px; flex-direction: column; justify-content: flex-start; }
+  .stop {
+    height: 94px; width: max-content; display: grid; grid-template-columns: 72px auto; column-gap: 12px;
+    align-content: center; align-items: center; justify-items: start; text-align: left; margin-left: calc(12% - 36px);
+  }
+  .stop:nth-child(odd) { margin-top: 0; }
+  .stop:nth-child(even) { margin-left: calc(50% - 36px); }
+  .stop .disc { grid-column: 1; grid-row: 1 / span 4; }
+  .stop > :not(.disc):not(.lock) { grid-column: 2; }
+  .stop .flag { position: static; height: 22px; margin-bottom: 2px; }
+  .stop .name { margin-top: 0; }
+  .stop.current::before { left: -4px; top: 50%; margin-top: -40px; }
+  .stop .lock { left: 50px; top: calc(50% + 6px); }
+  .levels-foot { bottom: calc(10px + var(--gb)); padding: 0 16px; }
+  #screen-levels .scene-bottom { height: 60px; }
+
+  /* ---------- Pause: one column, settings below ---------- */
+  #screen-pause { display: flex; flex-direction: column; }
+  #screen-pause.hidden { display: none; }
+  .pause-dialog {
+    position: relative; left: auto; top: auto; flex: none; width: calc(100% - var(--gl) - var(--gr)); max-width: 440px; height: auto;
+    margin: 0 auto; flex-direction: column; gap: 12px; padding: 16px 18px;
+  }
+  /* flexible spacers centre the dialog, yet keep it clear of the notch / home indicator when it has to scroll */
+  #screen-pause::before, #screen-pause::after { content: ''; flex: 1 0 calc(10px + var(--gt)); }
+  #screen-pause::after { flex-basis: calc(10px + var(--gb)); }
+  .pause-left { width: auto; }
+  .pause-left h1 { font-size: 34px; }
+  .pause-left > svg { display: none; }
+  .pause-buttons { margin-top: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  #btn-resume { grid-column: 1 / -1; }
+  .pause-buttons .btn-cream { padding: 0 10px; }
+  .pause-right { padding: 10px 0 0; border-left: 0; border-top: 2px solid var(--line); }
+  .pause-note { margin-top: 6px; }
+
+  /* ---------- Level complete: stars + score on top, breakdown, buttons at the bottom ---------- */
+  .done-wrap {
+    position: relative; left: auto; right: auto; top: auto; height: auto; min-height: 100%;
+    display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto auto auto 1fr; gap: 10px 12px;
+    padding: calc(14px + var(--gt)) var(--gr) calc(16px + var(--gb)) var(--gl);
+  }
+  .done-left { display: contents; }
+  .done-left h1 { grid-column: 1 / -1; font-size: 28px; }
+  .done-left > p { grid-column: 1 / -1; margin-top: -8px; }
+  .done-stars-row { margin-top: 0; }
+  .done-stars svg:nth-child(odd) { width: 44px; height: 44px; }
+  .done-stars svg:nth-child(2) { width: 58px; height: 58px; margin-bottom: 10px; }
+  .done-sleigh { display: none; }
+  .done-score { margin-top: 0; flex-wrap: wrap; gap: 4px 10px; justify-content: flex-end; text-align: right; }
+  .done-points { font-size: 46px; }
+  .ribbon { height: 30px; line-height: 30px; font-size: 16px; }
+  .breakdown { grid-column: 1 / -1; width: auto; height: auto; padding: 12px 16px 16px; }
+  .done-buttons { grid-column: 1 / -1; order: 2; align-self: end; position: static; margin-top: 4px; padding: 0; }
+  .done-buttons .btn { flex: 1 1 auto; padding: 0 12px; }
+  #screen-complete .scene-bottom { display: none; }
 }
-#rotate p { margin: 8px 0 0; font-family: var(--title); font-weight: 800; font-size: 28px; }
-#rotate small { font-size: 16px; font-weight: 600; color: var(--muted); }
-#rotate svg { animation: tilt 2.4s ease-in-out infinite; }
-@keyframes tilt { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }

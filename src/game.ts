@@ -35,9 +35,18 @@ export interface GameOptions {
 type LandType = 'perfect' | 'chimney' | 'roof' | 'ground';
 interface Point { x: number; y: number }
 
-export const VIEW_H = 390;          // fixed logical height; width follows the screen aspect
+export const VIEW_H = 390;          // landscape: fixed logical height; width follows the screen aspect
+export const PORTRAIT_W = 440;      // portrait: fixed logical width; the extra height is sky above the town
+/**
+ * Portrait shows less of the town ahead, so the whole simulation runs a little slower there (main.ts scales the
+ * fixed-step clock). Everything stays identical in game time and world units: same arcs, same houses per night,
+ * same score potential; the player just gets more real seconds to read what's coming.
+ */
+export const PORTRAIT_PACE = 0.72;
 export const GROUND_Y = 336;        // snow line (presents below this are a miss)
 const MIN_Y = 70, MAX_Y = GROUND_Y - 60;
+/** Portrait: highest the sleigh may fly (world y), so drops stay short enough to read and land on screen. */
+const PORTRAIT_MIN_Y = MIN_Y - 170;
 const DROP_COOLDOWN = 0.35;
 const NIGHT_START_MIN = 22 * 60;    // 10:00 PM
 const NIGHT_LENGTH_MIN = 8 * 60;    // ... until 6:00 AM
@@ -49,8 +58,6 @@ interface Box { x0: number; y0: number; x1: number; y1: number }
 const hitsCircle = (b: Box, x: number, y: number, r: number): boolean =>
   Math.hypot(x - clamp(x, b.x0, b.x1), y - clamp(y, b.y0, b.y1)) <= r;
 const hitsBox = (a: Box, b: Box): boolean => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
-/** Floating-text height near y that stays clear of the DOM HUD along the top edge. */
-const textY = (y: number, above: number, below: number): number => (y - above < 120 ? y + below : y - above);
 /** Bubble height including its gentle bob (shared by drawing and pickup tests). */
 const bobY = (p: PowerUp, time: number): number => p.y + Math.sin(time * 2.4 + p.ph) * 5;
 // Sleigh hull segments (relative x range + lowest point) used to hop over tall buildings.
@@ -70,8 +77,15 @@ export class Game {
   readonly onEnd: ((result: LevelResult) => void) | null;
   readonly onPowerUp: ((kind: PowerUpKind) => void) | null;
   readonly theme: Theme;
-  W: number;
-  readonly sleighScreenX: number;
+  /** View size in world units (landscape: W x 390; portrait: 440 x H). */
+  W: number; H: number;
+  /** World y at the top edge of the view (0 in landscape; negative in portrait, where there is extra sky). */
+  viewTop: number;
+  portrait: boolean;
+  /** Highest altitude (smallest y) the sleigh may currently fly at. */
+  minY: number;
+  /** Portrait title screen: height (fraction of the view, from the top) the demo sleigh cruises at. */
+  demoFrac = 0.42;
   readonly moon: Moon;
   readonly duration: number;
   readonly length: number;
@@ -115,8 +129,7 @@ export class Game {
     this.onEnd = onEnd;
     this.onPowerUp = onPowerUp;
     this.theme = themeFor(level);
-    this.W = 844;
-    this.sleighScreenX = demo ? 0.56 : 0.22;   // fraction of view width
+    this.W = 844; this.H = VIEW_H; this.viewTop = 0; this.portrait = false; this.minY = MIN_Y;
     this.moon = demo ? { x: 0.5, y: 72, r: 38 } : { x: 0.83, y: 118, r: 30 };
 
     const duration = demo ? 100000 : level.duration;
@@ -159,7 +172,37 @@ export class Game {
       penaltyPts: 0, bestCombo: 0, chimneyPts: 0, perfectPts: 0, comboPts: 0, coalPts: 0, roofPts: 0, powerUps: 0, boostPts: 0 };
   }
 
-  resize(W: number): void { this.W = W; }
+  /**
+   * New view size (world units). Gameplay state lives in world units, so only the camera changes; the sleigh is
+   * just kept inside the altitude band of the new layout.
+   */
+  resize(W: number, H = VIEW_H, portrait = false): void {
+    this.W = W; this.H = Math.max(H, VIEW_H); this.portrait = portrait;
+    this.viewTop = VIEW_H - this.H;
+    this.minY = portrait ? Math.min(MIN_Y, Math.max(this.viewTop + this.H * 0.32, PORTRAIT_MIN_Y)) : MIN_Y;
+    if (!this.demo) {
+      const s = this.sleigh;
+      s.targetY = clamp(s.targetY, this.minY, MAX_Y);
+      s.y = clamp(s.y, this.minY, MAX_Y); s.prevY = clamp(s.prevY, this.minY, MAX_Y);
+    }
+  }
+
+  /** Simulation speed factor (main.ts scales the fixed step by it); see PORTRAIT_PACE. */
+  get pace(): number { return this.portrait && !this.demo ? PORTRAIT_PACE : 1; }
+
+  /** Sleigh position as a fraction of view width (further left in portrait, where the view is narrow). */
+  get sleighScreenX(): number { return this.demo ? (this.portrait ? 0.3 : 0.56) : (this.portrait ? 0.18 : 0.22); }
+
+  /** Lowest altitude (largest y) the sleigh may fly at. */
+  get maxY(): number { return MAX_Y; }
+
+  /** Map a height from the landscape altitude band onto the current band (identity in landscape). */
+  bandY(y: number): number { return MAX_Y - ((MAX_Y - y) * (MAX_Y - this.minY)) / (MAX_Y - MIN_Y); }
+
+  /** Floating-text height near y that stays clear of the DOM HUD along the top edge. */
+  textY(y: number, above: number, below: number): number {
+    return y - above < this.viewTop + (this.portrait ? 150 : 120) ? y + below : y - above;
+  }
 
   get nightFrac(): number { return clamp(this.night / this.duration, 0, 1); }
 
@@ -197,13 +240,14 @@ export class Game {
 
     // altitude: relative drag + keys move a target; the sleigh eases toward it (smoothing)
     if (this.demo) {
-      s.targetY = 150 + Math.sin(this.time * 0.7) * 14;
+      // portrait title screen: the demo sleigh flies mid-sky, between the title and the buttons
+      s.targetY = (this.portrait ? this.viewTop + this.H * this.demoFrac : 150) + Math.sin(this.time * 0.7) * 14;
     } else if (this.input && !this.ended) {
       const drag = this.input.consumeDrag();
       if (s.stun > 0) s.targetY += 18 * dt;  // stunned: no steering, drift down a touch
       else s.targetY += drag * 1.35 + this.input.axis * 260 * dt;
     }
-    s.targetY = clamp(s.targetY, MIN_Y, MAX_Y);
+    s.targetY = clamp(s.targetY, this.demo ? this.viewTop + 40 : this.minY, MAX_Y);
     const ny = s.y + (s.targetY - s.y) * (1 - Math.exp(-12 * dt));
     s.vy = (ny - s.y) / dt;
     s.y = ny;
@@ -262,7 +306,7 @@ export class Game {
 
     updateParticles(this.particles, dt);
     updateTexts(this.texts, dt);
-    updateSnow(this.snow, dt, this.W, VIEW_H, this.speed, this.wind);
+    updateSnow(this.snow, dt, this.W, this.H, this.speed, this.wind);
     this.shake = Math.max(0, this.shake - dt * 2.5);
 
     // night clock -> dawn ends the level once all presents have landed
@@ -348,7 +392,7 @@ export class Game {
     }
     const [text, sub] = label[kind];
     const color = powerUpColor(kind, T);
-    spawnText(this.texts, x + 20, textY(y, 34, 44), text, kind === 'cocoa' ? T.gold : T.text, 24, sub);
+    spawnText(this.texts, x + 20, this.textY(y, 34, 44), text, kind === 'cocoa' ? T.gold : T.text, 24, sub);
     spawnBurst(this.particles, x, y, [color, T.gold, T.snow], 20, 170);
     spawnRays(this.particles, x, y, T.gold, 8);
     sfx.powerUp(); vibrate([10, 30, 10]);
@@ -371,13 +415,13 @@ export class Game {
       this.birdTimer -= dt;
       if (this.birdTimer <= 0) {
         this.birdTimer = rand(rng, L.birdGap[0], L.birdGap[1]) * (santa ? 1 : HAZARDS.elfBirdGapMult);
-        this.spawnBirds(rand(rng, BIRD_Y[0], BIRD_Y[1]), this.camX + this.W + 30);
+        this.spawnBirds(this.bandY(rand(rng, BIRD_Y[0], BIRD_Y[1])), this.camX + this.W + 30);
       }
       if (santa && L.planes) {
         this.planeTimer -= dt;
         if (this.planeTimer <= 0) {
           this.planeTimer = rand(rng, HAZARDS.planeGap[0], HAZARDS.planeGap[1]);
-          this.spawnPlane(rand(rng, PLANE_Y[0], PLANE_Y[1]));
+          this.spawnPlane(this.bandY(rand(rng, PLANE_Y[0], PLANE_Y[1])));
         }
       }
     }
@@ -429,7 +473,7 @@ export class Game {
     s.wobble = HAZARDS.wobble; s.targetY += 10;
     const lost = this.combo > 0;
     this.combo = 0;
-    spawnText(this.texts, s.x + 60, textY(s.y, 44, 60), 'Flap!', T.bad, 22, lost ? 'COMBO LOST' : '');
+    spawnText(this.texts, s.x + 60, this.textY(s.y, 44, 60), 'Flap!', T.bad, 22, lost ? 'COMBO LOST' : '');
     this.shake = Math.max(this.shake, 0.45); vibrate(40);
   }
 
@@ -437,7 +481,7 @@ export class Game {
   bump(x: number, y: number): void {
     const s = this.sleigh;
     s.wobble = Math.max(s.wobble, HAZARDS.elfWobble); s.targetY += 6;
-    spawnText(this.texts, x, textY(y, 30, 50), 'Bump!', this.theme.muted, 18);
+    spawnText(this.texts, x, this.textY(y, 30, 50), 'Bump!', this.theme.muted, 18);
     this.shake = Math.max(this.shake, 0.25); sfx.bonk();
   }
 
@@ -446,7 +490,7 @@ export class Game {
     const T = this.theme, s = this.sleigh;
     s.stun = Math.max(s.stun, dur); s.wobble = Math.max(s.wobble, dur * 0.6);
     this.combo = 0;
-    spawnText(this.texts, s.x + 60, textY(s.y, 46, 62), label, T.bad, 24, 'STUNNED');
+    spawnText(this.texts, s.x + 60, this.textY(s.y, 46, 62), label, T.bad, 24, 'STUNNED');
     spawnBurst(this.particles, s.x + 40, s.y - 20, [T.gold, T.snow], 12, 140);
     this.shake = Math.max(this.shake, 0.7); sfx.stun(); vibrate([40, 30, 40]);
   }
@@ -565,7 +609,7 @@ export class Game {
 
   // ---------------------------------------------------------------- render
   render(ctx: CanvasRenderingContext2D, alpha: number): void {
-    const T = this.theme, W = this.W, s = this.sleigh;
+    const T = this.theme, W = this.W, H = this.H, top = this.viewTop, s = this.sleigh;
     const sx = lerp(s.prevX, s.x, alpha), sy = lerp(s.prevY, s.y, alpha);
     const camX = sx - W * this.sleighScreenX;
     const P = this.powers;
@@ -580,9 +624,12 @@ export class Game {
     const ox = (Math.random() - 0.5) * shk, oy = (Math.random() - 0.5) * shk;
 
     ctx.save();
-    ctx.translate(ox, oy);
-    drawBackdrop(ctx, this.backdrop, camX, W, VIEW_H, GROUND_Y, this.time, T, this.moon);
-    if (this.mode.wind && !this.demo) drawWindStreaks(ctx, W, VIEW_H, this.time, this.wind, T);
+    // world y runs 0..390 with the ground near the bottom; portrait adds sky above (negative y)
+    ctx.translate(ox, oy - top);
+    // portrait: the moon rises into the extra sky (title screen: top right, beside the logo)
+    const moon = top >= 0 ? this.moon : this.demo ? { x: 0.8, y: top + H * 0.17, r: 32 } : { ...this.moon, y: this.moon.y + top * 0.7 };
+    drawBackdrop(ctx, this.backdrop, camX, W, top, VIEW_H, GROUND_Y, this.time, T, moon);
+    if (this.mode.wind && !this.demo) drawWindStreaks(ctx, W, top, H, this.time, this.wind, T);
 
     // world layer 1: scenery + houses
     ctx.save();
@@ -600,10 +647,10 @@ export class Game {
     if (this.level.fog > 0 && !this.demo) {
       const lights: Light[] = [];
       if (noseK > 0) {
-        lights.push({ x: nose.x - camX, y: nose.y, r: 80 * noseK });
-        for (const h of targets) lights.push({ x: h.chimX - camX, y: h.chimTop + 6, r: 85 * noseK });
+        lights.push({ x: nose.x - camX, y: nose.y - top, r: 80 * noseK });
+        for (const h of targets) lights.push({ x: h.chimX - camX, y: h.chimTop + 6 - top, r: 85 * noseK });
       }
-      drawFog(ctx, W, VIEW_H, camX, this.time, this.level.fog, lights, T);
+      drawFog(ctx, W, H, top, camX, this.time, this.level.fog, lights, T);
     }
 
     // world layer 2: aim guide, projectiles, sleigh, effects
@@ -636,12 +683,12 @@ export class Game {
     ctx.restore();
 
     for (const p of this.planes) if (!p.live) drawPlaneWarning(ctx, W, p.y, p.warn, this.time, T);
-    drawSpeedLines(ctx, W, this.time, Math.min(1, P.turbo * 2), T);
+    drawSpeedLines(ctx, W, top, H, this.time, Math.min(1, P.turbo * 2), T);
 
-    drawSnow(ctx, this.snow, W, VIEW_H, T);
+    drawSnow(ctx, this.snow, W, top, H, T);
     // dawn: warm the sky over the last stretch of the night
     const dawn = clamp((this.nightFrac - 0.8) / 0.2, 0, 1);
-    if (dawn > 0 && !this.demo) { ctx.fillStyle = `rgba(255, 201, 74, ${dawn * 0.12})`; ctx.fillRect(0, 0, W, VIEW_H); }
+    if (dawn > 0 && !this.demo) { ctx.fillStyle = `rgba(255, 201, 74, ${dawn * 0.12})`; ctx.fillRect(0, top, W, H); }
     ctx.restore();
   }
 }

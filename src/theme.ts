@@ -4,6 +4,7 @@ import type { LevelData, Theme } from './types';
 
 export const THEME: Theme = {
   sky: '#0e1a3d',
+  skyTop: '#070f2a',        // top of the tall portrait sky
   star: '#ffffff',
   moon: '#fff3c4',
   moonCrater: '#f2e3a6',
