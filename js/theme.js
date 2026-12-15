@@ -1,0 +1,64 @@
+// Central palette + font settings ("Option A: Moonlit storybook", matching the approved mockups).
+// Every colour used by the canvas renderer lives here so art can be restyled in one place.
+export const THEME = {
+  sky: '#0e1a3d',
+  star: '#ffffff',
+  moon: '#fff3c4',
+  moonCrater: '#f2e3a6',
+  hillFar: '#16254f',
+  hill: '#1b2d5c',
+  skyline: '#16254f',
+  skylineWindow: 'rgba(255, 201, 74, 0.35)',
+  aurora: ['rgba(31, 111, 80, 0.35)', 'rgba(120, 220, 180, 0.16)'],
+  windStreak: 'rgba(201, 212, 245, 0.35)',
+  snow: '#f4f7ff',
+  snowShade: '#c9d4f5',
+  ground: '#f4f7ff',
+  text: '#fff8ec',
+  muted: '#c9d4f5',
+  red: '#d7263d',
+  redShadow: '#8f1426',
+  gold: '#ffc94a',
+  goldGlow: 'rgba(255, 201, 74, 0.25)',
+  pine: '#1f6f50',
+  // house wall colour + matching darker chimney colour
+  walls: [
+    { wall: '#7a3b2e', chimney: '#5c2b22' },
+    { wall: '#2f5d8a', chimney: '#24476b' },
+    { wall: '#1f6f50', chimney: '#17523b' },
+    { wall: '#5b4a7a', chimney: '#433660' },
+  ],
+  roof: '#f4f7ff',          // snow-covered roofs
+  windowDark: '#2a3a66',
+  windowLit: '#ffc94a',
+  kid: '#3a2a1a',
+  door: '#3a2430',
+  sign: '#f4f7ff',
+  signEdge: '#5c2b22',
+  signFace: '#0e1a3d',
+  wood: '#5c2b22',
+  reindeer: '#c98a4b',
+  nose: '#ff4b5c',
+  skin: '#ffd9c2',
+  beard: '#ffffff',
+  sack: '#1f6f50',
+  presents: ['#d7263d', '#1f6f50', '#2f5d8a', '#5b4a7a'],
+  ribbon: '#ffc94a',
+  coal: '#3b3f4f',
+  coalEdge: '#c9d4f5',
+  coalShine: '#8a90a6',
+  cactus: '#1f6f50',
+  candy: '#d7263d',
+  aim: 'rgba(255, 248, 236, 0.6)',
+  aimTarget: 'rgba(255, 201, 74, 0.8)',
+  good: '#ffc94a',
+  bad: '#ff8a96',
+  neutral: '#c9d4f5',
+  fontTitle: "'Baloo 2', 'Nunito', system-ui, sans-serif",
+  fontUi: "'Nunito', system-ui, sans-serif",
+};
+
+// Per-level palette overrides (e.g. Desert sand ground) merged over THEME.
+export function themeFor(level) {
+  return Object.assign({}, THEME, level.palette || {});
+}

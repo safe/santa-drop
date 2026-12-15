@@ -1,0 +1,64 @@
+// Unified touch / mouse / keyboard input.
+//  - Drag on the left ~55% of the screen: relative altitude control (accumulated in logical units).
+//  - Tap on the right side or the DROP button: drop.
+//  - Keys: Up/Down/W/S fly, Space drop, C coal toggle, P/Esc pause.
+export class Input {
+  constructor(surface, toLogical) {
+    this.surface = surface;
+    this.toLogical = toLogical;   // px -> logical units scale fn
+    this.dragDY = 0;              // pending altitude change (logical units)
+    this.axis = 0;                // keyboard axis -1..1
+    this.drops = 0;               // queued drop requests
+    this.enabled = false;
+    this.handlers = { pause: null, coal: null };
+    this._drag = null;            // { id, lastY }
+    this._keys = new Set();
+
+    surface.addEventListener('pointerdown', (e) => this._down(e));
+    window.addEventListener('pointermove', (e) => this._move(e));
+    window.addEventListener('pointerup', (e) => this._up(e));
+    window.addEventListener('pointercancel', (e) => this._up(e));
+    window.addEventListener('keydown', (e) => this._key(e, true));
+    window.addEventListener('keyup', (e) => this._key(e, false));
+    window.addEventListener('blur', () => { this._keys.clear(); this._drag = null; this.axis = 0; });
+  }
+
+  _down(e) {
+    if (!this.enabled) return;
+    e.preventDefault();
+    if (e.clientX < window.innerWidth * 0.55) {
+      this._drag = { id: e.pointerId, lastY: e.clientY };
+      try { this.surface.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+    } else {
+      this.drops++;
+    }
+  }
+  _move(e) {
+    if (!this._drag || e.pointerId !== this._drag.id) return;
+    this.dragDY += this.toLogical(e.clientY - this._drag.lastY);
+    this._drag.lastY = e.clientY;
+  }
+  _up(e) {
+    if (this._drag && e.pointerId === this._drag.id) this._drag = null;
+  }
+  _key(e, down) {
+    const k = e.key.toLowerCase();
+    if (['arrowup', 'arrowdown', 'w', 's', ' ', 'c', 'p', 'escape'].includes(k)) {
+      if (this.enabled || k === 'p' || k === 'escape') e.preventDefault();
+    } else return;
+    if (down && !e.repeat) {
+      if (k === ' ' && this.enabled) this.drops++;
+      if (k === 'c' && this.enabled && this.handlers.coal) this.handlers.coal();
+      if ((k === 'p' || k === 'escape') && this.handlers.pause) this.handlers.pause();
+    }
+    if (down) this._keys.add(k); else this._keys.delete(k);
+    const up = this._keys.has('arrowup') || this._keys.has('w');
+    const dn = this._keys.has('arrowdown') || this._keys.has('s');
+    this.axis = (dn ? 1 : 0) - (up ? 1 : 0);
+  }
+
+  // Called by the game each step.
+  consumeDrag() { const d = this.dragDY; this.dragDY = 0; return d; }
+  consumeDrops() { const n = this.drops; this.drops = 0; return n; }
+  reset() { this.dragDY = 0; this.drops = 0; this._drag = null; }
+}
