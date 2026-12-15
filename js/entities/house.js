@@ -114,10 +114,11 @@ export function drawHouse(ctx, h, theme, time, showGuide) {
   // delivered marker: a little gold star floating over the chimney
   if (h.delivered) drawStar(ctx, cx, h.chimTop - 18 + Math.sin(time * 3) * 2, 6, theme.gold);
 
-  // aim help (Elf mode): soft glow around the chimney opening
+  // aim help (Elf mode): small gold dashed marker above open chimneys
   if (showGuide && !h.delivered && h.kind !== 'awake') {
-    ctx.strokeStyle = theme.goldGlow; ctx.lineWidth = 3;
-    ctx.strokeRect(cx - cw / 2 - 7, h.chimTop - 9, cw + 14, 12);
+    ctx.strokeStyle = theme.goldGlow; ctx.lineWidth = 2; ctx.setLineDash([3, 4]);
+    ctx.beginPath(); ctx.moveTo(cx - cw / 2 + 3, h.chimTop - 12); ctx.lineTo(cx + cw / 2 - 3, h.chimTop - 12); ctx.stroke();
+    ctx.setLineDash([]);
   }
 
   // naughty sign: post + white board with a grumpy face
