@@ -231,20 +231,23 @@
       <svg class="scene-bottom short" aria-hidden="true" viewBox="0 0 844 40" preserveAspectRatio="none">
         <path d="M0 16 Q200 0 422 12 T844 6 V40 H0 Z" fill="#1b2d5c"/>
       </svg>
+      <div class="done-wrap">
       <div class="done-left">
         <h1 id="done-title">Snowy Village delivered!</h1>
         <p id="done-sub">Stop 1 of 5 · Elf mode</p>
-        <div class="done-stars" id="done-stars" role="img" aria-label="0 of 3 stars"></div>
-        <svg class="done-sleigh" aria-hidden="true" width="120" height="80" viewBox="-60 -70 170 120">
-          <path d="M-120 10 q12 -10 24 0 q12 -10 24 0" stroke="#c98a4b" stroke-width="5" fill="none"/>
-          <path d="M-40 20 L-6 20" stroke="#c98a4b" stroke-width="3"/>
-          <path d="M0 0 H66 Q84 0 84 -20 V-28 H96 V-10 Q96 22 64 26 H6 Q-8 26 0 0 Z" fill="#d7263d"/>
-          <path d="M-4 34 H86 q10 0 14 -8" stroke="#ffc94a" stroke-width="4" fill="none" stroke-linecap="round"/>
-          <circle cx="40" cy="-14" r="14" fill="#d7263d"/><circle cx="40" cy="-30" r="9" fill="#ffd9c2"/>
-          <path d="M31 -34 L40 -52 L50 -34 Z" fill="#d7263d"/><circle cx="40" cy="-54" r="4" fill="#fff"/>
-          <path d="M31 -27 Q40 -14 49 -27" fill="#fff"/>
-          <path d="M50 -18 L58 -34" stroke="#d7263d" stroke-width="7" stroke-linecap="round"/><circle cx="59" cy="-36" r="4" fill="#ffd9c2"/>
-        </svg>
+        <div class="done-stars-row">
+          <div class="done-stars" id="done-stars" role="img" aria-label="0 of 3 stars"></div>
+          <svg class="done-sleigh" aria-hidden="true" width="96" height="70" viewBox="-60 -64 170 124">
+            <path d="M-120 10 q12 -10 24 0 q12 -10 24 0" stroke="#c98a4b" stroke-width="5" fill="none"/>
+            <path d="M-40 20 L-6 20" stroke="#c98a4b" stroke-width="3"/>
+            <path d="M0 0 H66 Q84 0 84 -20 V-28 H96 V-10 Q96 22 64 26 H6 Q-8 26 0 0 Z" fill="#d7263d"/>
+            <path d="M-4 34 H86 q10 0 14 -8" stroke="#ffc94a" stroke-width="4" fill="none" stroke-linecap="round"/>
+            <circle cx="40" cy="-14" r="14" fill="#d7263d"/><circle cx="40" cy="-30" r="9" fill="#ffd9c2"/>
+            <path d="M31 -34 L40 -52 L50 -34 Z" fill="#d7263d"/><circle cx="40" cy="-54" r="4" fill="#fff"/>
+            <path d="M31 -27 Q40 -14 49 -27" fill="#fff"/>
+            <path d="M50 -18 L58 -34" stroke="#d7263d" stroke-width="7" stroke-linecap="round"/><circle cx="59" cy="-36" r="4" fill="#ffd9c2"/>
+          </svg>
+        </div>
         <div class="done-score">
           <div>
             <div class="done-points" id="done-points">0</div>
@@ -253,7 +256,7 @@
           <div class="ribbon hidden" id="done-newbest">New best!</div>
         </div>
         <div class="done-buttons">
-          <button class="btn btn-red btn-md" id="btn-next">Next: Mountain Pass</button>
+          <button class="btn btn-red" id="btn-next">Next stop</button>
           <button class="btn btn-cream" id="btn-retry">Replay</button>
           <button class="btn btn-cream" id="btn-done-levels">Levels</button>
         </div>
@@ -265,6 +268,7 @@
         <div class="next-star" id="next-star-text"></div>
         <div class="next-star-bar" aria-hidden="true"><div id="next-star-fill"></div></div>
       </section>
+      </div>
     </section>
   </div>
 
