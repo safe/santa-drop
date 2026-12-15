@@ -558,7 +558,8 @@ export class Game {
   land(p: Present, h: House | null, type: LandType): void {
     p.alive = false;
     const T = this.theme, st = this.stats, pen = this.mode.penalties;
-    const tx = p.x, ty = (h ? Math.min(p.y, h.chimTop) : p.y) - 30;
+    // keep the label on screen: presents that land far left (behind the sleigh) would clip at the edge
+    const tx = Math.max(p.x, this.camX + 70), ty = (h ? Math.min(p.y, h.chimTop) : p.y) - 30;
     const text = (t: string, c: string, size: number, sub?: string): void => spawnText(this.texts, tx, ty, t, c, size, sub);
     const add = (pts: number): number => { const before = this.score; this.score = Math.max(0, this.score + pts); return this.score - before; };
     const penalty = (pts: number, label: string): void => {
