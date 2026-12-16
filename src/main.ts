@@ -66,6 +66,8 @@ function resize(): void {
   // DOM UI: landscape is laid out in 390px-tall design space; portrait in 375px-wide design space
   const s = portrait ? Math.max(0.8, Math.min(1.6, cw / 375)) : Math.max(0.7, Math.min(1.6, ch / 390));
   document.documentElement.style.setProperty('--s', s.toFixed(4));
+  document.documentElement.style.setProperty('--app-w', `${cw}px`);
+  document.documentElement.style.setProperty('--app-h', `${ch}px`);
   // portrait: the controls get a band of snow under the town (CSS sizes it, incl. the home-indicator inset)
   const band = portrait ? $('#control-band').getBoundingClientRect().height * unitsPerPx : 0;
   demo.resize(viewW, viewH, portrait);

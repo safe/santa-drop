@@ -29,7 +29,9 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 /* Scaled UI layer: laid out in design units (landscape: 390px tall; portrait: 375px wide) */
 #ui {
   position: absolute; left: 0; top: 0; transform-origin: 0 0; transform: scale(var(--s));
-  width: calc(100vw / var(--s)); height: calc(100vh / var(--s));
+  /* --app-w/--app-h are the *visible* viewport from JS: iOS Safari's 100vh includes the area under its toolbars,
+     which hid the bottom controls on a real iPhone */
+  width: calc(var(--app-w, 100vw) / var(--s)); height: calc(var(--app-h, 100dvh) / var(--s));
   pointer-events: none;
 }
 #ui button, #ui .screen { pointer-events: auto; }

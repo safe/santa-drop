@@ -51,6 +51,9 @@ const PORTRAIT_MIN_Y = MIN_Y - 170;
 const BAND_LIP = 12;
 /** Aim-guide integration step: the same fixed step main.ts runs update() at. */
 const PREDICT_STEP = 1 / 120;
+/** What the Elf aim line says a drop right now would hit. */
+type AimTarget = 'good' | 'bad' | 'roof' | 'miss';
+
 const DROP_COOLDOWN = 0.25;
 /** A tap during the cooldown is remembered this long and fires as soon as the cooldown ends. */
 const DROP_BUFFER = 0.25;
@@ -598,30 +601,32 @@ export class Game {
   }
 
   // Predict where a present dropped right now would land (Elf aim guide).
-  // `pts` is the path as the player sees it on screen (relative to the moving sleigh/camera),
-  // `land` is the world spot it hits; that spot scrolls left into the end of the path by landing time.
-  // Steps exactly like update() (same fixed step, wind easing toward the current gust target), so the guide
-  // matches the real fall unless a new gust starts mid-fall.
-  predict(): { pts: Point[]; land: Point | null } {
+  // Elf aim line: the world-space path a present dropped right now would take, ending where it lands, plus what it
+  // would hit there. Drawn from the sleigh every frame, so the end marker sits on the house you'd hit: when it
+  // turns green on a chimney, drop. Steps exactly like update() (same fixed step, wind easing toward the current
+  // gust target), so it matches the real fall unless a new gust starts mid-fall.
+  predict(): { pts: Point[]; land: Point | null; target: AimTarget } {
     const p = this.dropOrigin();
-    const v = this.speed;
     const pts: Point[] = [{ x: p.x, y: p.y }];
     const dt = PREDICT_STEP;
     let wind = this.wind;
+    const coal = this.coal && this.coalLeft > 0;
     for (let i = 0; i < 4 / dt; i++) {
       if (!this.demo) wind += (this.windTarget - wind) * Math.min(1, dt * 1.5);
       stepPresent(p, dt, wind);
-      const t = (i + 1) * dt;
-      if (i % 4 === 0) pts.push({ x: p.x - v * t, y: p.y });
-      let hit = p.y + PRESENT_R >= GROUND_Y;
+      if (i % 3 === 0) pts.push({ x: p.x, y: p.y });
+      let target: AimTarget | null = p.y + PRESENT_R >= GROUND_Y ? 'miss' : null;
       for (const h of this.houses) {
         if (h.x - 30 > p.x) break;
         if (h.x + h.w + 30 < p.x) continue;
-        if (p.y + PRESENT_R >= roofY(h, p.x) || (Math.abs(p.x - h.chimX) < h.chimW / 2 + PRESENT_R && p.y + PRESENT_R >= h.chimTop)) hit = true;
+        if (Math.abs(p.x - h.chimX) < h.chimW / 2 + PRESENT_R && p.y + PRESENT_R >= h.chimTop) {
+          const wants = h.kind === 'naughty' ? coal : h.kind === 'nice' ? !coal : false;
+          target = h.delivered ? 'miss' : wants ? 'good' : 'bad';
+        } else if (p.y + PRESENT_R >= roofY(h, p.x)) target = h.kind === 'awake' ? 'bad' : 'roof';
       }
-      if (hit) { pts.push({ x: p.x - v * t, y: p.y }); return { pts, land: { x: p.x, y: p.y } }; }
+      if (target) { pts.push({ x: p.x, y: p.y }); return { pts, land: { x: p.x, y: p.y }, target }; }
     }
-    return { pts, land: null };
+    return { pts, land: null, target: 'miss' };
   }
 
   // ---------------------------------------------------------------- render
@@ -688,15 +693,28 @@ export class Game {
     for (const f of this.flocks) drawFlock(ctx, f, this.time, T);
     for (const p of this.planes) if (p.live) drawPlane(ctx, p, this.time, T);
     if (this.showAim && !this.ended) {
-      const { pts, land } = this.predict();
-      ctx.strokeStyle = T.aim; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
-      ctx.setLineDash([1, 8]);
-      ctx.beginPath(); pts.forEach((d, i) => (i ? ctx.lineTo(d.x, d.y) : ctx.moveTo(d.x, d.y))); ctx.stroke();
+      const { pts, land, target } = this.predict();
+      const col = target === 'good' ? T.aimGood : target === 'bad' ? T.aimBad : T.aim;
+      // dotted arc: dark halo under bright dots so it reads on sky and on snow
+      ctx.lineCap = 'round'; ctx.setLineDash([0.1, 9]);
+      const path = (): void => { ctx.beginPath(); pts.forEach((d, i) => (i ? ctx.lineTo(d.x, d.y) : ctx.moveTo(d.x, d.y))); ctx.stroke(); };
+      ctx.strokeStyle = T.aimHalo; ctx.lineWidth = 7; path();
+      ctx.strokeStyle = col; ctx.lineWidth = 4.5; path();
+      ctx.setLineDash([]);
       if (land) {
-        ctx.strokeStyle = T.aimTarget; ctx.lineWidth = 2; ctx.setLineDash([3, 4]);
-        ctx.beginPath(); ctx.arc(land.x, land.y, 9, 0, Math.PI * 2); ctx.stroke();
+        const pulse = target === 'good' ? 1 + Math.sin(this.time * 10) * 0.12 : 1;
+        const r = 11 * pulse;
+        ctx.fillStyle = T.aimHalo; ctx.beginPath(); ctx.arc(land.x, land.y, r + 3, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = col; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(land.x, land.y, r, 0, Math.PI * 2); ctx.stroke();
+        if (target === 'good') {
+          ctx.fillStyle = col; ctx.beginPath(); ctx.arc(land.x, land.y, 4.5, 0, Math.PI * 2); ctx.fill();
+        } else if (target === 'bad') {
+          ctx.beginPath(); ctx.moveTo(land.x - 5, land.y - 5); ctx.lineTo(land.x + 5, land.y + 5);
+          ctx.moveTo(land.x + 5, land.y - 5); ctx.lineTo(land.x - 5, land.y + 5); ctx.stroke();
+        }
       }
-      ctx.setLineDash([]); ctx.lineCap = 'butt';
+      ctx.lineCap = 'butt';
     }
 
     for (const p of this.presents) drawPresent(ctx, lerp(p.prevX, p.x, alpha), lerp(p.prevY, p.y, alpha), p.rot, p, T);

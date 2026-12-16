@@ -22,7 +22,7 @@ export interface Theme {
   reindeer: string; nose: string; skin: string; beard: string; sack: string;
   presents: readonly string[];
   ribbon: string; coal: string; coalEdge: string; coalShine: string;
-  cactus: string; candy: string; aim: string; aimTarget: string;
+  cactus: string; candy: string; aim: string; aimTarget: string; aimHalo: string; aimGood: string; aimBad: string;
   good: string; bad: string; neutral: string;
   bubble: string; bubbleEdge: string; bubbleGlow: string; spotlight: string; noseGlow: string;
   fog: string; fogWisp: string; speedLine: string;
