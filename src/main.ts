@@ -49,27 +49,57 @@ let viewW = 844, viewH = VIEW_H, renderScale = 1, unitsPerPx = 1, portrait = fal
 const portraitQuery = matchMedia('(orientation: portrait)');
 
 // ------------------------------------------------------------------ sizing
-// Landscape: the world view is 390 units tall and as wide as the aspect allows.
-// Portrait: it is PORTRAIT_W units wide and the extra height is sky above the town; in a level the town sits on
-// top of a band of snow that holds the controls (#control-band), so they never cover a house.
+// The world is drawn at k CSS px per world unit.
+// Phones, landscape: the view is 390 units tall and as wide as the aspect allows (k = height / 390).
+// Phones, portrait: it is PORTRAIT_W units wide and the extra height is sky above the town.
+// Tablets / big windows: k is capped (TABLET_K*) so houses and the sleigh stay a comfortable physical size and the
+// player sees more of the town ahead; the extra height becomes sky above the town, and the controls get their own
+// band of snow under it (#control-band), as in portrait. The town is always anchored to the bottom edge.
+const TABLET_K = 1.35;                // landscape cap (CSS px per unit): reached once the view is >= 844 units wide
+const TABLET_K_PORTRAIT = 1.3;        // portrait cap: an 820px-wide iPad shows ~630 units instead of 440
+const MAX_VIEW_W = 1100;              // landscape: widest view (desktop monitors)
+const BANDED_MIN_H = 520;             // landscape views at least this tall (units) move the controls into a snow band
+const MAX_CANVAS_PX = 4.2e6;          // backing-store budget: iPad Pro 13" (2732x2048 at DPR 2) renders at DPR ~1.75
+const UI_S_MAX = 1.25;                // DOM UI scale cap (design px -> CSS px) on tablets / desktops ...
+const UI_S_MAX_BIG = 1.4;             // ... rising to this on 13" iPads / monitors, so text doesn't shrink into the screen
+
+function worldScale(cw: number, ch: number, isPortrait: boolean): number {
+  // (ch / 640: squat portrait windows keep the town in the bottom third, where the menus expect it)
+  if (isPortrait) return Math.min(cw / PORTRAIT_W, TABLET_K_PORTRAIT, ch / 640);
+  const k = Math.max(Math.max(1, Math.min(cw / 844, TABLET_K)), cw / MAX_VIEW_W);
+  return Math.min(ch / VIEW_H, k);
+}
+
 function resize(): void {
   const cw = window.innerWidth, ch = window.innerHeight;
-  const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+  const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR, Math.sqrt(MAX_CANVAS_PX / (cw * ch)));
   const wasPortrait = portrait;
   portrait = portraitQuery.matches;   // same rule as the CSS media queries
   canvas.width = Math.round(cw * dpr);
   canvas.height = Math.round(ch * dpr);
-  renderScale = portrait ? canvas.width / PORTRAIT_W : canvas.height / VIEW_H;
-  viewW = canvas.width / renderScale;
-  viewH = portrait ? canvas.height / renderScale : VIEW_H;
-  unitsPerPx = portrait ? PORTRAIT_W / cw : VIEW_H / ch;
-  // DOM UI: landscape is laid out in 390px-tall design space; portrait in 375px-wide design space
-  const s = portrait ? Math.max(0.8, Math.min(1.6, cw / 375)) : Math.max(0.7, Math.min(1.6, ch / 390));
-  document.documentElement.style.setProperty('--s', s.toFixed(4));
-  document.documentElement.style.setProperty('--app-w', `${cw}px`);
-  document.documentElement.style.setProperty('--app-h', `${ch}px`);
-  // portrait: the controls get a band of snow under the town (CSS sizes it, incl. the home-indicator inset)
-  const band = portrait ? $('#control-band').getBoundingClientRect().height * unitsPerPx : 0;
+  const k = worldScale(cw, ch, portrait);
+  renderScale = (k * canvas.width) / cw;
+  viewW = cw / k;
+  viewH = Math.max(VIEW_H, ch / k);
+  unitsPerPx = 1 / k;
+  const banded = portrait || viewH >= BANDED_MIN_H;
+  // DOM UI: landscape is laid out in 390px-tall design space; portrait in 375px-wide design space. Capped on big
+  // screens, and kept wide / tall enough for the layouts (landscape >= 690 design px wide, portrait >= 540 tall).
+  const sMax = Math.max(UI_S_MAX, Math.min(UI_S_MAX_BIG, portrait ? cw / 780 : cw / 1000));
+  const s = portrait ? Math.max(0.8, Math.min(sMax, cw / 375, ch / 540))
+    : Math.max(0.7, Math.min(sMax, ch / 390, cw / 690));
+  // landscape menus keep their 390-tall layout, centred in the taller design space of tablets
+  const oy = portrait ? 0 : Math.max(0, (ch / s - 390) / 2);
+  const root = document.documentElement;
+  root.style.setProperty('--s', s.toFixed(4));
+  root.style.setProperty('--oy', `${oy.toFixed(1)}px`);
+  root.style.setProperty('--app-w', `${cw}px`);
+  root.style.setProperty('--app-h', `${ch}px`);
+  root.classList.toggle('banded', banded);
+  // tall, wide portrait design space (iPads): menus centre as cards instead of spreading to the screen edges
+  root.classList.toggle('roomy', portrait && ch / s > 860 && cw / s > 480);
+  // the controls' band of snow under the town (CSS sizes it, incl. the home-indicator inset)
+  const band = banded ? $('#control-band').getBoundingClientRect().height * unitsPerPx : 0;
   demo.resize(viewW, viewH, portrait);
   if (game) game.resize(viewW, viewH, portrait, band);
   bandUnits = band;

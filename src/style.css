@@ -5,7 +5,8 @@
   --red: #d7263d; --red-shadow: #8f1426; --gold: #ffc94a; --cream-shadow: #b9c2dd; --pine: #1f6f50;
   --title: 'Baloo 2', 'Nunito', system-ui, sans-serif;
   --ui: 'Nunito', system-ui, -apple-system, sans-serif;
-  --s: 1;                                   /* UI scale, set by main.js */
+  --s: 1;                                   /* UI scale, set by main.ts */
+  --oy: 0px;                                /* landscape: offset that centres the 390-tall menus on tall screens (main.ts) */
   /* edge gutters in design units: 56px + device safe area (converted into the scaled space) */
   --gl: calc(56px + env(safe-area-inset-left, 0px) / var(--s));
   --gr: calc(56px + env(safe-area-inset-right, 0px) / var(--s));
@@ -22,7 +23,15 @@ html, body {
 }
 #app { position: fixed; inset: 0; overflow: hidden; }
 #game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-button { font: inherit; color: inherit; touch-action: manipulation; cursor: pointer; -webkit-touch-callout: none; }
+button { font: inherit; color: inherit; touch-action: manipulation; cursor: pointer; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+/* invisible hit slop: every button takes taps over at least 44x44 CSS px, even where the scaled UI draws it smaller
+   (phones in landscape, Split View) */
+#ui button { position: relative; }
+#ui button::after {
+  content: ''; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: max(100%, calc(44px / var(--s))); height: max(100%, calc(44px / var(--s)));
+}
+svg, img { -webkit-user-drag: none; }
 button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 .hidden { display: none !important; }
 
@@ -51,7 +60,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 .btn-lg { height: 56px; padding: 0 30px; border-radius: 28px; font-size: 24px; }
 .btn-md { height: 52px; padding: 0 20px; border-radius: 26px; font-size: 20px; }
 .round-btn {
-  width: 44px; height: 44px; border: 0; border-radius: 22px; background: var(--panel);
+  flex: none; width: 44px; height: 44px; border: 0; border-radius: 22px; background: var(--panel);
   box-shadow: 0 3px 0 var(--panel-shadow); display: grid; place-items: center; padding: 0;
 }
 .round-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--panel-shadow); }
@@ -70,11 +79,11 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 .segmented button[aria-pressed="true"] { background: var(--gold); color: var(--night); }
 .hud-label { font-weight: 800; font-size: 13px; letter-spacing: 1px; color: var(--muted); }
 
-.screen { position: absolute; inset: 0; }
+.screen { position: absolute; inset: 0; border-block: var(--oy) solid transparent; }
 .screen.solid { background: var(--night); }
 .screen.dim { background: rgba(14, 26, 61, 0.84); }
 .screen.dim-strong { background: rgba(8, 14, 36, 0.74); }
-.scene-bottom { position: absolute; left: 0; bottom: 0; width: 100%; height: 100px; }
+.scene-bottom { position: absolute; left: 0; bottom: calc(-1 * var(--oy)); width: 100%; height: 100px; }
 .scene-bottom.short { height: 40px; }
 
 /* ---------- HUD ---------- */
@@ -172,6 +181,18 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 /* portrait only (see the media query): invisible probe for the height of the control band */
 #control-band { display: none; position: absolute; left: 0; right: 0; bottom: 0; visibility: hidden; pointer-events: none; --band: 122px; }
 
+/* Banded layout (portrait, and landscape on tall screens such as iPads; main.ts sets html.banded): the controls live in
+   their own band of snow under the town (the camera keeps every house above it): drag strip bottom-left, toggle + DROP
+   bottom-right, in thumb reach. Keep --band in step with the controls' height. */
+html.banded #control-band { display: block; height: calc(var(--band) + var(--gb)); }
+html.banded .drag-strip {
+  top: auto; bottom: calc(18px + var(--gb)); height: 90px; width: 46px; padding: 8px 0;
+  background: rgba(14, 26, 61, 0.1); border-color: rgba(14, 26, 61, 0.22);
+}
+html.banded .drag-strip svg path { stroke: var(--night); }
+html.banded .drag-strip .knob { left: 10px; background: rgba(14, 26, 61, 0.35); border-color: rgba(14, 26, 61, 0.6); }
+html.banded .drop-group { bottom: calc(18px + var(--gb)); }
+
 /* ---------- Title ---------- */
 .title-block { position: absolute; left: var(--gl); top: 34px; width: 360px; display: flex; flex-direction: column; gap: 6px; }
 .title-block h1 { margin: 0; font-family: var(--title); font-weight: 800; font-size: 64px; line-height: 0.95; color: var(--text); text-shadow: 0 3px 0 var(--night); }
@@ -181,7 +202,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 /* one-line summary of the selected difficulty, next to / under each Elf / Santa toggle */
 .mode-hint { margin: 0; font-weight: 700; font-size: 13px; line-height: 18px; color: var(--muted); }
 .title-mode-wrap .mode-hint { padding: 6px 12px; border-radius: 15px; background: rgba(14, 26, 61, 0.8); color: var(--text); white-space: nowrap; }
-.title-top { position: absolute; right: var(--gr); top: calc(20px + var(--gt)); display: flex; gap: 10px; align-items: center; }
+.title-top { position: absolute; right: var(--gr); top: calc(20px + var(--gt) - var(--oy)); display: flex; gap: 10px; align-items: center; }
 #btn-sound .mute-x { display: none; }
 #btn-sound[aria-pressed="false"] .wave { display: none; }
 #btn-sound[aria-pressed="false"] .mute-x { display: inline; }
@@ -238,7 +259,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 .stop.locked .name { color: var(--muted); }
 .stop.locked .stars { opacity: 0.45; }
 .stop .lock { position: absolute; top: 50px; left: 80px; width: 30px; height: 30px; border-radius: 15px; background: var(--night); border: 2px solid var(--line); display: grid; place-items: center; }
-.levels-foot { position: absolute; left: 0; right: 0; bottom: calc(12px + var(--gb)); margin: 0; text-align: center; font-weight: 800; font-size: 13px; color: var(--panel); }
+.levels-foot { position: absolute; left: 0; right: 0; bottom: calc(12px + var(--gb) - var(--oy)); margin: 0; text-align: center; font-weight: 800; font-size: 13px; color: var(--panel); }
 
 /* ---------- Pause ---------- */
 .pause-dialog {
@@ -338,17 +359,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
   .hud-powers { top: calc(62px + var(--gt)); right: calc(var(--gr) + 96px); flex-wrap: wrap; }
   .toast { top: calc(140px + var(--gt)); bottom: auto; max-width: calc(100% - 24px); }
   .toast span:last-child { overflow: hidden; text-overflow: ellipsis; }
-  /* controls live in their own band of snow under the town (the camera keeps every house above it):
-     drag strip bottom-left, toggle + DROP bottom-right. Keep --band in step with the controls' height. */
-  #control-band { display: block; height: calc(var(--band) + var(--gb)); }
-  .drag-strip {
-    top: auto; bottom: calc(18px + var(--gb)); height: 90px; width: 46px; padding: 8px 0;
-    background: rgba(14, 26, 61, 0.1); border-color: rgba(14, 26, 61, 0.22);
-  }
-  .drag-strip svg path { stroke: var(--night); }
-  .drag-strip .knob { left: 10px; background: rgba(14, 26, 61, 0.35); border-color: rgba(14, 26, 61, 0.6); }
-  .drop-group { bottom: calc(18px + var(--gb)); }
-  #hud.lefty .drag-strip { left: auto; right: var(--gr); }
+  /* the controls' band of snow: see html.banded above */
 
   /* ---------- Title: title on top, demo sleigh mid-sky, stacked buttons at the bottom ---------- */
   /* the button stack sits just above the town on tall phones, but never closer than ~90px under the title
@@ -448,4 +459,14 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
   .done-buttons { grid-column: 1 / -1; order: 2; align-self: end; position: static; margin-top: 4px; padding: 0; }
   .done-buttons .btn { flex: 1 1 auto; padding: 0 12px; }
   #screen-complete .scene-bottom { display: none; }
+
+  /* wide portrait screens (iPads, big windows): keep text blocks, the route and the results in a centred column */
+  .title-block { max-width: 420px; margin: 0 auto; }
+  .levels-head, .route { max-width: 520px; margin: 0 auto; }
 }
+/* tall + wide portrait (main.ts sets html.roomy on iPads): results and the route sit mid-screen as cards */
+html.roomy #screen-complete:not(.hidden) { display: flex; flex-direction: column; justify-content: center; }
+html.roomy .done-wrap { min-height: 0; width: 100%; max-width: calc(520px + var(--gl) + var(--gr)); margin: 0 auto; grid-template-rows: auto; }
+html.roomy .done-buttons { margin-top: 10px; }
+html.roomy .levels-head { top: max(calc(12px + var(--gt)), calc(50% - 300px)); }
+html.roomy .route { top: max(calc(70px + var(--gt)), calc(50% - 242px)); bottom: auto; height: 500px; }

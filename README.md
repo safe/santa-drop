@@ -1,6 +1,6 @@
 # Santa Drop
 
-A mobile-first web game for iPhone (portrait and landscape): fly Santa's sleigh over a sleeping town and drop presents down
+A mobile-first web game for iPhone and iPad (portrait and landscape): fly Santa's sleigh over a sleeping town and drop presents down
 chimneys before dawn. HTML5 Canvas + TypeScript, bundled with [Vite](https://vite.dev). No runtime dependencies.
 
 ## Requirements
@@ -35,12 +35,19 @@ npm run preview     # serve dist/ locally (also on your network) to check the pr
   present dropped now would land; Santa mode has no aim line. The aim guide can also be switched off on the How-to screen.
 - Naughty houses (they want coal) have a red NAUGHTY sign in the front yard and a red pennant on the roof.
 - Present/coal toggle next to DROP. Pause settings include a left-handed swap (mirrors DROP and the toggle).
-- Portrait and landscape both work, and you can rotate mid-level. Landscape shows a 390-unit-tall slice of the world.
-  Portrait shows a 440-unit-wide slice with extra sky above the town, and in a level the town sits on a band of
+- Portrait and landscape both work, and you can rotate mid-level. Phone landscape shows a 390-unit-tall slice of the world.
+  Phone portrait shows a 440-unit-wide slice with extra sky above the town, and in a level the town sits on a band of
   snow that holds DROP, the toggle and the altitude strip, so no control covers a house. It also runs the simulation at 0.72x pace,
   because less of the town is visible ahead. Arcs, scoring and level length are the same in game time.
   Rotating during a level pauses it, and Resume continues the same run in the new layout.
-- Keyboard: Arrow keys / W / S fly, Space drops, C toggles coal, P or Esc pauses. Mouse works too.
+- iPad (and big windows: Split View, Stage Manager, desktop): the world is drawn at most 1.35 CSS px per unit in landscape
+  (at least 844 units wide, so the same look-ahead as an iPhone) and 1.3 in portrait (~630 units wide on an 11" iPad),
+  with the extra height as sky above the town. Tall landscape views get the same control band as portrait, with DROP and
+  the drag strip in the lower corners. Portrait pace eases from 0.72x (440 wide) to 1x (844 wide) with the view width.
+  The DOM UI scale is capped at 1.25 (1.4 on 13" screens); landscape menus stay centred, wide portrait menus become
+  centred cards. The canvas backing store is capped at ~4.2 MP (iPad Pro 13" renders at DPR ~1.75).
+- Every button takes taps over at least 44x44 pt, even where the scaled UI draws it smaller.
+- Keyboard (incl. iPad Magic Keyboard): Arrow keys / W / S fly, Space drops, C toggles coal, P or Esc pauses. Mouse, trackpad and Apple Pencil work too.
 
 ## Code layout
 
