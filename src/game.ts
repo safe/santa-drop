@@ -43,6 +43,8 @@ export const PORTRAIT_W = 440;      // portrait: fixed logical width; the extra 
  * same score potential; the player just gets more real seconds to read what's coming.
  */
 export const PORTRAIT_PACE = 0.72;
+/** Typical phone-landscape view width: a portrait view this wide (big iPads) runs at full pace. */
+const LANDSCAPE_REF_W = 844;
 export const GROUND_Y = 336;        // snow line (presents below this are a miss)
 const MIN_Y = 70, MAX_Y = GROUND_Y - 60;
 /** Portrait: highest the sleigh may fly (world y), so drops stay short enough to read and land on screen. */
@@ -87,12 +89,13 @@ export class Game {
   readonly onEnd: ((result: LevelResult) => void) | null;
   readonly onPowerUp: ((kind: PowerUpKind) => void) | null;
   readonly theme: Theme;
-  /** View size in world units (landscape: W x 390; portrait: 440 x H). */
+  /** View size in world units (phone landscape: W x 390; phone portrait: 440 x H; tablets: larger, see main.ts). */
   W: number; H: number;
-  /** World y at the top edge of the view (0 in landscape; negative in portrait, where there is extra sky). */
+  /** World y at the top edge of the view (0 in phone landscape; negative in taller views, where there is extra sky). */
   viewTop: number;
   /**
-   * Portrait: world units of snow below the ground line reserved for the on-screen controls (0 in landscape).
+   * Portrait and tall landscape (iPads): world units of snow below the ground line reserved for the on-screen controls
+   * (0 in phone landscape).
    * The camera drops the town above this band so DROP and the toggle never cover houses.
    */
   band = 0;
@@ -195,9 +198,10 @@ export class Game {
    */
   resize(W: number, H = VIEW_H, portrait = false, band = 0): void {
     this.W = W; this.H = Math.max(H, VIEW_H); this.portrait = portrait;
-    this.band = portrait ? band : 0;
+    this.band = band;
     this.viewTop = this.viewBottom - this.H;
-    this.minY = portrait ? Math.min(MIN_Y, Math.max(this.viewTop + this.H * 0.32, PORTRAIT_MIN_Y)) : MIN_Y;
+    // tall views (portrait, tablets) let the sleigh climb into some of the extra sky
+    this.minY = this.H > VIEW_H + 1 ? Math.min(MIN_Y, Math.max(this.viewTop + this.H * 0.32, PORTRAIT_MIN_Y)) : MIN_Y;
     if (!this.demo) {
       const s = this.sleigh;
       s.targetY = clamp(s.targetY, this.minY, MAX_Y);
@@ -209,7 +213,11 @@ export class Game {
   get viewBottom(): number { return Math.max(VIEW_H, GROUND_Y + BAND_LIP + this.band); }
 
   /** Simulation speed factor (main.ts scales the fixed step by it); see PORTRAIT_PACE. */
-  get pace(): number { return this.portrait && !this.demo ? PORTRAIT_PACE : 1; }
+  get pace(): number {
+    if (!this.portrait || this.demo) return 1;
+    // wider portrait views (tablets) see more of the town ahead, so they need less slowing down
+    return clamp(PORTRAIT_PACE + (1 - PORTRAIT_PACE) * (this.W - PORTRAIT_W) / (LANDSCAPE_REF_W - PORTRAIT_W), PORTRAIT_PACE, 1);
+  }
 
   /** Sleigh position as a fraction of view width (further left in portrait, where the view is narrow). */
   get sleighScreenX(): number { return this.demo ? (this.portrait ? 0.3 : 0.56) : (this.portrait ? 0.18 : 0.22); }
